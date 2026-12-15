@@ -11,13 +11,21 @@ echo "Waiting for SQL Server and RabbitMQ to become healthy..."
 until [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q sqlserver)")" = "healthy" ] && \
       [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q rabbitmq)")" = "healthy" ]; do sleep 3; done
 
+# Build once up front: four parallel 'dotnet run' builds would fight over the shared project outputs.
+echo "Building the .NET solution..."
+dotnet build CustomerFeedbackSystem.sln --nologo -v quiet
+
 pids=()
-trap 'echo; echo "Stopping..."; kill "${pids[@]}" 2>/dev/null || true' EXIT INT TERM
+stop_all() {
+  echo; echo "Stopping..."
+  for pid in "${pids[@]}"; do pkill -TERM -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true; done
+}
+trap stop_all EXIT INT TERM
 mkdir -p logs
 for project in src/Services/Identity/Identity.Api src/Services/Feedback/Feedback.Api src/Services/Analytics/Analytics.Api src/Gateway/ApiGateway; do
   name=$(basename "$project")
   echo "Starting $name (log: logs/$name.log)"
-  dotnet run --project "$project" > "logs/$name.log" 2>&1 &
+  dotnet run --no-build --project "$project" > "logs/$name.log" 2>&1 &
   pids+=($!)
 done
 

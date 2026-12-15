@@ -68,7 +68,21 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 
 ## Run it locally
 
-**Prerequisites:** Docker Desktop. For option B you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 22](https://nodejs.org).
+### Windows quick start (double-click)
+
+| File | What it does |
+|---|---|
+| `install-tools.bat` | Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, Docker Desktop and, optionally, k6. Then restores the .NET tools and packages, installs the Angular packages and creates `.env`. Run it again after a first-time install if it asks you to reopen the window. |
+| `start.bat` | Starts everything in Docker, waits until it is ready and opens http://localhost:8080. Add `--rebuild` to force fresh images. |
+| `start-dev.bat` | Development mode: infrastructure in Docker, the .NET services and the Angular dev server on your machine, opening http://localhost:4200. Ctrl+C stops the services. |
+| `stop.bat` | Stops the Docker containers and keeps the data. `stop.bat --clean` also deletes the databases, queues and logs. |
+| `run-tests.bat` | Runs all .NET and Angular tests with coverage; the backend report is in `coverage\index.html`. |
+
+Docker Desktop must be running ("Engine running") before `start.bat` or `start-dev.bat`. A first-time Docker Desktop install may ask you to sign out or restart Windows.
+
+The options below do the same steps by hand, and also work on macOS and Linux.
+
+**Prerequisites:** Docker Desktop. For option B you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 22 or newer](https://nodejs.org).
 
 ### Option A: everything in Docker (one command)
 
