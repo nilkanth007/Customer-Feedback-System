@@ -1,0 +1,204 @@
+<header class="page-header">
+  <div>
+    <h1>Customer satisfaction overview</h1>
+    @if (data(); as d) {
+      <p class="subtitle">
+        {{ d.summary.period.from | date: 'mediumDate' }} – {{ d.summary.period.to | date: 'mediumDate' }}
+        · compared with the previous {{ d.summary.period.days }} days
+      </p>
+    }
+  </div>
+</header>
+
+<!-- Filters: one row above the charts -->
+<section class="filters" aria-label="Dashboard filters">
+  <mat-button-toggle-group [value]="periodDays()" (change)="setPeriod($event.value)" aria-label="Time range" hideSingleSelectionIndicator>
+    <mat-button-toggle [value]="7">Last 7 days</mat-button-toggle>
+    <mat-button-toggle [value]="30">Last 30 days</mat-button-toggle>
+    <mat-button-toggle [value]="90">Last 90 days</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Store</mat-label>
+    <mat-select [value]="storeId()" (selectionChange)="setStore($event.value)">
+      <mat-option [value]="null">All stores</mat-option>
+      @for (store of stores(); track store.id) {
+        <mat-option [value]="store.id">{{ store.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Group by</mat-label>
+    <mat-select [value]="granularity()" (selectionChange)="setGranularity($event.value)">
+      <mat-option value="Daily">Day</mat-option>
+      <mat-option value="Weekly">Week</mat-option>
+      <mat-option value="Monthly">Month</mat-option>
+    </mat-select>
+  </mat-form-field>
+</section>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading dashboard" />
+}
+@if (failed()) {
+  <mat-card appearance="outlined" class="message" role="alert">
+    <p>The dashboard could not be loaded.</p>
+    <button mat-stroked-button type="button" (click)="load()">Try again</button>
+  </mat-card>
+}
+
+@if (data(); as d) {
+  <!-- KPI tiles -->
+  <section class="kpis" aria-label="Key indicators">
+    @for (kpi of kpis(); track kpi.title) {
+      <mat-card appearance="outlined" class="kpi">
+        <h2 class="kpi-title">{{ kpi.title }}</h2>
+        <p class="kpi-value">{{ kpi.value }}</p>
+        @if (kpi.delta) {
+          <p class="kpi-delta" [class]="kpi.trend">
+            <span aria-hidden="true">{{ kpi.arrow }}</span>
+            {{ kpi.delta }}
+            <span class="visually-hidden">({{ kpi.trend === 'good' ? 'improvement' : kpi.trend === 'bad' ? 'deterioration' : 'unchanged' }})</span>
+            <span class="vs">vs previous period</span>
+          </p>
+        } @else {
+          <p class="kpi-delta flat">No earlier data to compare</p>
+        }
+      </mat-card>
+    }
+  </section>
+
+  @if (d.summary.current.totalFeedback === 0) {
+    <mat-card appearance="outlined" class="message"><p>No feedback was received in this period.</p></mat-card>
+  } @else {
+    <section class="grid">
+      <mat-card appearance="outlined" class="chart-card wide">
+        <header class="card-header">
+          <div>
+            <h2>CSAT over time</h2>
+            <p class="caption">Share of ratings that are 4 or 5 stars</p>
+          </div>
+          <button mat-button type="button" (click)="toggleTable('csat')" [attr.aria-expanded]="tables().csat">{{ tables().csat ? 'Show chart' : 'Show table' }}</button>
+        </header>
+        @if (tables().csat) {
+          <table class="data-table">
+            <thead><tr><th scope="col">Period</th><th scope="col" class="num">Feedback</th><th scope="col" class="num">CSAT</th><th scope="col" class="num">Avg rating</th></tr></thead>
+            <tbody>
+              @for (p of d.trend; track p.periodStart) {
+                <tr><td>{{ periodLabel(p.periodStart) }}</td><td class="num">{{ p.count }}</td><td class="num">{{ p.count ? p.csatPercent + '%' : '–' }}</td><td class="num">{{ p.count ? p.averageRating : '–' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="chart"><canvas baseChart type="line" [data]="csatChart()" [options]="csatOptions" aria-label="Line chart of CSAT percentage over time"></canvas></div>
+        }
+      </mat-card>
+
+      <mat-card appearance="outlined" class="chart-card wide">
+        <header class="card-header">
+          <div>
+            <h2>Feedback volume by sentiment</h2>
+            <p class="caption">Positive, neutral and negative feedback per period</p>
+          </div>
+          <button mat-button type="button" (click)="toggleTable('volume')" [attr.aria-expanded]="tables().volume">{{ tables().volume ? 'Show chart' : 'Show table' }}</button>
+        </header>
+        @if (tables().volume) {
+          <table class="data-table">
+            <thead><tr><th scope="col">Period</th><th scope="col" class="num">Positive</th><th scope="col" class="num">Neutral</th><th scope="col" class="num">Negative</th></tr></thead>
+            <tbody>
+              @for (p of d.trend; track p.periodStart) {
+                <tr><td>{{ periodLabel(p.periodStart) }}</td><td class="num">{{ p.positive }}</td><td class="num">{{ p.neutral }}</td><td class="num">{{ p.negative }}</td></tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="chart"><canvas baseChart type="bar" [data]="volumeChart()" [options]="volumeOptions" aria-label="Stacked bar chart of feedback volume by sentiment"></canvas></div>
+        }
+      </mat-card>
+
+      <mat-card appearance="outlined" class="chart-card">
+        <header class="card-header">
+          <div>
+            <h2>Feedback by category</h2>
+            <p class="caption">What customers talk about most</p>
+          </div>
+          <button mat-button type="button" (click)="toggleTable('categories')" [attr.aria-expanded]="tables().categories">{{ tables().categories ? 'Show chart' : 'Show table' }}</button>
+        </header>
+        @if (tables().categories) {
+          <table class="data-table">
+            <thead><tr><th scope="col">Category</th><th scope="col" class="num">Count</th><th scope="col" class="num">Avg</th><th scope="col" class="num">Negative</th><th scope="col" class="num">Change</th></tr></thead>
+            <tbody>
+              @for (c of d.categories; track c.category) {
+                <tr>
+                  <td>{{ label(c.category) }}</td><td class="num">{{ c.count }}</td><td class="num">{{ c.averageRating }}</td>
+                  <td class="num">{{ c.negativePercent }}%</td>
+                  <td class="num">{{ c.changePercent === null || c.changePercent === undefined ? '–' : (c.changePercent > 0 ? '+' : '') + c.changePercent + '%' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="chart"><canvas baseChart type="bar" [data]="categoryChart()" [options]="categoryOptions" aria-label="Bar chart of feedback count by category"></canvas></div>
+        }
+      </mat-card>
+
+      <mat-card appearance="outlined" class="chart-card">
+        <header class="card-header">
+          <div>
+            <h2>Rating distribution</h2>
+            <p class="caption">Number of reviews per star rating</p>
+          </div>
+          <button mat-button type="button" (click)="toggleTable('ratings')" [attr.aria-expanded]="tables().ratings">{{ tables().ratings ? 'Show chart' : 'Show table' }}</button>
+        </header>
+        @if (tables().ratings) {
+          <table class="data-table">
+            <thead><tr><th scope="col">Rating</th><th scope="col" class="num">Count</th></tr></thead>
+            <tbody>
+              @for (r of d.summary.current.ratingDistribution; track r.rating) {
+                <tr><td>{{ r.rating }} star{{ r.rating === 1 ? '' : 's' }}</td><td class="num">{{ r.count }}</td></tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="chart"><canvas baseChart type="bar" [data]="ratingChart()" [options]="ratingOptions" aria-label="Bar chart of rating distribution"></canvas></div>
+        }
+      </mat-card>
+
+      <mat-card appearance="outlined" class="chart-card">
+        <header class="card-header"><div><h2>Store performance</h2><p class="caption">Ranked by CSAT</p></div></header>
+        <table class="data-table">
+          <thead><tr><th scope="col">Store</th><th scope="col" class="num">Feedback</th><th scope="col" class="num">Avg</th><th scope="col" class="num">CSAT</th><th scope="col" class="num">Negative</th></tr></thead>
+          <tbody>
+            @for (s of d.stores; track s.storeId) {
+              <tr><td>{{ s.storeName }}</td><td class="num">{{ s.count }}</td><td class="num">{{ s.averageRating | number: '1.2-2' }}</td><td class="num">{{ s.csatPercent }}%</td><td class="num">{{ s.negativePercent }}%</td></tr>
+            }
+          </tbody>
+        </table>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="chart-card">
+        <header class="card-header">
+          <div><h2>Needs attention</h2><p class="caption">Most recent negative feedback</p></div>
+          <a mat-button routerLink="/manage/feedback" [queryParams]="{ sentiment: 'Negative' }">View all</a>
+        </header>
+        @if (d.recentNegative.length === 0) {
+          <p class="empty">No negative feedback. Nice work!</p>
+        }
+        <ul class="recent">
+          @for (r of d.recentNegative; track r.feedbackId) {
+            <li>
+              <div class="recent-meta">
+                <span class="badge negative">▼ {{ r.rating }}★</span>
+                <strong>{{ r.storeName }}</strong>
+                <span class="chip">{{ label(r.category) }}</span>
+                <time [attr.datetime]="r.submittedAtUtc">{{ r.submittedAtUtc | date: 'short' }}</time>
+              </div>
+              <p>{{ r.commentExcerpt || 'No comment provided.' }}</p>
+            </li>
+          }
+        </ul>
+      </mat-card>
+    </section>
+  }
+}

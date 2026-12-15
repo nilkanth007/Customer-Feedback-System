@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/logs/
+**/TestResults/
+coverage/
+.git/
+.env
+tests/

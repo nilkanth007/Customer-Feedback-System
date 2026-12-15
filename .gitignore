@@ -1,0 +1,30 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/*
+!.vscode/extensions.json
+TestResults/
+coverage/
+*.coverage
+*.trx
+## Secrets
+.env
+appsettings.*.local.json
+*.pfx
+## Angular
+client/feedback-ui/node_modules/
+client/feedback-ui/dist/
+client/feedback-ui/.angular/
+client/feedback-ui/coverage/
+## OS
+.DS_Store
+Thumbs.db
+## Logs
+logs/
+*.log
+
+## Local Redis snapshots
+dump.rdb

@@ -1,0 +1,39 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light dark;
+  @include mat.theme((
+    color: (primary: mat.$azure-palette, tertiary: mat.$blue-palette),
+    typography: (plain-family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', brand-family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'),
+    density: 0,
+  ));
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+a { color: var(--mat-sys-primary); }
+
+/* Sentiment badges: symbol + text, color is secondary. */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font: var(--mat-sys-label-medium); white-space: nowrap; }
+.badge.positive { background: #dbeafc; color: #0e3d7e; }
+.badge.neutral { background: #ececec; color: #3d3d3d; }
+.badge.negative { background: #fde2e2; color: #8e1b1c; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 6px; font: var(--mat-sys-label-medium); background: var(--mat-sys-surface-container-high); }
+
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.snack-error { --mat-snack-bar-container-color: var(--mat-sys-error-container); --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container); }
+
+@media (prefers-color-scheme: dark) {
+  .badge.positive { background: #0e3d7e; color: #dbeafc; }
+  .badge.neutral { background: #383838; color: #efefef; }
+  .badge.negative { background: #6d1516; color: #fde2e2; }
+  .kpi-delta.good { color: #53c556 !important; }
+  .kpi-delta.bad { color: #ff8a80 !important; }
+}

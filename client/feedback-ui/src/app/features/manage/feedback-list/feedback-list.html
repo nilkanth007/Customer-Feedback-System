@@ -1,0 +1,102 @@
+<header class="page-header">
+  <h1>All feedback</h1>
+  <p class="subtitle">{{ total() }} result{{ total() === 1 ? '' : 's' }}</p>
+</header>
+
+<form class="filters" [formGroup]="filters" (ngSubmit)="applyFilters()" aria-label="Feedback filters">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Store</mat-label>
+    <mat-select formControlName="storeId">
+      <mat-option [value]="null">All stores</mat-option>
+      @for (store of stores(); track store.id) { <mat-option [value]="store.id">{{ store.name }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Category</mat-label>
+    <mat-select formControlName="category">
+      <mat-option [value]="null">All categories</mat-option>
+      @for (c of lookups()?.categories ?? []; track c.value) { <mat-option [value]="c.value">{{ c.label }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Sentiment</mat-label>
+    <mat-select formControlName="sentiment">
+      <mat-option [value]="null">Any</mat-option>
+      <mat-option value="Positive">Positive</mat-option>
+      <mat-option value="Neutral">Neutral</mat-option>
+      <mat-option value="Negative">Negative</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="narrow">
+    <mat-label>Min rating</mat-label>
+    <mat-select formControlName="minRating">
+      <mat-option [value]="null">–</mat-option>
+      @for (r of [1, 2, 3, 4, 5]; track r) { <mat-option [value]="r">{{ r }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="narrow">
+    <mat-label>Max rating</mat-label>
+    <mat-select formControlName="maxRating">
+      <mat-option [value]="null">–</mat-option>
+      @for (r of [1, 2, 3, 4, 5]; track r) { <mat-option [value]="r">{{ r }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Search comments</mat-label>
+    <input matInput formControlName="search" maxlength="100" />
+    <mat-error>{{ errorMessage(filters.controls.search, 'Search') }}</mat-error>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Sort by</mat-label>
+    <mat-select formControlName="sortBy">
+      <mat-option value="createdAt">Newest first</mat-option>
+      <mat-option value="rating">Highest rating</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <div class="filter-actions">
+    <button mat-flat-button type="submit">Apply</button>
+    <button mat-button type="button" (click)="resetFilters()">Reset</button>
+  </div>
+</form>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" aria-label="Loading feedback" /> }
+
+<mat-card appearance="outlined" class="table-card">
+  <table mat-table [dataSource]="rows()">
+    <ng-container matColumnDef="createdAtUtc">
+      <th mat-header-cell *matHeaderCellDef>Date</th>
+      <td mat-cell *matCellDef="let row">{{ row.createdAtUtc | date: 'short' }}</td>
+    </ng-container>
+    <ng-container matColumnDef="storeName">
+      <th mat-header-cell *matHeaderCellDef>Store</th>
+      <td mat-cell *matCellDef="let row">{{ row.storeName }}</td>
+    </ng-container>
+    <ng-container matColumnDef="rating">
+      <th mat-header-cell *matHeaderCellDef>Rating</th>
+      <td mat-cell *matCellDef="let row"><span [attr.aria-label]="row.rating + ' out of 5'">{{ row.rating }} ★</span></td>
+    </ng-container>
+    <ng-container matColumnDef="sentiment">
+      <th mat-header-cell *matHeaderCellDef>Sentiment</th>
+      <td mat-cell *matCellDef="let row">
+        <span class="badge" [class]="sentimentBadge(row.sentiment).css">{{ sentimentBadge(row.sentiment).symbol }} {{ sentimentBadge(row.sentiment).text }}</span>
+      </td>
+    </ng-container>
+    <ng-container matColumnDef="comment">
+      <th mat-header-cell *matHeaderCellDef>Comment</th>
+      <td mat-cell *matCellDef="let row" class="comment">{{ row.comment || '–' }}</td>
+    </ng-container>
+    <ng-container matColumnDef="category">
+      <th mat-header-cell *matHeaderCellDef>Category</th>
+      <td mat-cell *matCellDef="let row">
+        <mat-select class="category-select" [value]="row.category" (selectionChange)="recategorize(row, $event.value)" [attr.aria-label]="'Category for feedback from ' + row.storeName">
+          @for (c of lookups()?.categories ?? []; track c.value) { <mat-option [value]="c.value">{{ c.label }}</mat-option> }
+        </mat-select>
+        @if (row.categorySource === 'Manual') { <span class="manual" title="Set by a manager">edited</span> }
+      </td>
+    </ng-container>
+    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+    <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    <tr class="mat-row" *matNoDataRow><td class="mat-cell no-data" [attr.colspan]="columns.length">No feedback matches these filters.</td></tr>
+  </table>
+  <mat-paginator [length]="total()" [pageIndex]="page() - 1" [pageSize]="pageSize()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" aria-label="Feedback pages" />
+</mat-card>

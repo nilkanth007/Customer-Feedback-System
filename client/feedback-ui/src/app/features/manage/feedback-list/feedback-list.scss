@@ -1,0 +1,13 @@
+.page-header { display: flex; align-items: baseline; gap: 16px; }
+h1 { font: var(--mat-sys-headline-small); margin: 0; }
+.subtitle { color: var(--mat-sys-on-surface-variant); margin: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+.filters mat-form-field { width: 180px; }
+.filters .narrow { width: 130px; }
+.filter-actions { display: flex; gap: 8px; }
+.table-card { overflow-x: auto; }
+table { width: 100%; }
+.comment { max-width: 420px; white-space: normal; }
+.category-select { width: 190px; --mat-select-trigger-text-size: var(--mat-sys-body-medium-size); }
+.manual { font: var(--mat-sys-label-small); color: var(--mat-sys-on-surface-variant); margin-left: 6px; }
+.no-data { padding: 24px; text-align: center; color: var(--mat-sys-on-surface-variant); }

@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "nil/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (.NET build, tests, coverage, SonarQube)
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      # Optional: configure the SONAR_TOKEN secret (and SONAR_HOST_URL / SONAR_ORGANIZATION variables) to enable analysis.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    services:
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: ci
+          RABBITMQ_DEFAULT_PASS: ci-password
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 10s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v4
+        if: env.SONAR_TOKEN != ''
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Restore tools
+        run: dotnet tool restore
+      - name: Begin SonarQube analysis
+        if: env.SONAR_TOKEN != ''
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+        run: |
+          dotnet tool install --global dotnet-sonarscanner
+          dotnet sonarscanner begin /k:"${{ vars.SONAR_PROJECT_KEY || 'customer-feedback-system' }}" /o:"${{ vars.SONAR_ORGANIZATION }}" \
+            /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
+            /d:sonar.coverage.exclusions="**/Migrations/**,**/Program.cs,tests/**,client/**"
+      - name: Build
+        run: dotnet build CustomerFeedbackSystem.sln -c Release
+      - name: Test with coverage
+        env:
+          CFS_TEST_RABBITMQ: localhost:5672:ci:ci-password
+        run: dotnet test CustomerFeedbackSystem.sln -c Release --no-build --settings coverage.runsettings --results-directory TestResults --logger trx
+      - name: Coverage report
+        run: |
+          dotnet reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:coverage -reporttypes:"TextSummary;MarkdownSummaryGithub;Html"
+          cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Enforce coverage gate (80% lines)
+        run: |
+          rate=$(grep -oP 'Line coverage: \K[0-9.]+' coverage/Summary.txt)
+          echo "Line coverage: $rate%"
+          awk -v r="$rate" 'BEGIN { exit (r < 80) }'
+      - name: End SonarQube analysis
+        if: env.SONAR_TOKEN != ''
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: coverage/
+
+  frontend:
+    name: Frontend (Angular tests and production build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client/feedback-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: client/feedback-ui/package-lock.json
+      - run: npm ci
+      - run: npm run test:ci
+      - run: npm run build:prod
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose config -q
+      - run: docker compose build

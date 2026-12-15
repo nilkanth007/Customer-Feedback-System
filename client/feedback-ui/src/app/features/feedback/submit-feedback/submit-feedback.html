@@ -1,0 +1,97 @@
+@if (submitted(); as result) {
+  <mat-card appearance="outlined" class="thanks" role="status">
+    <mat-card-header>
+      <mat-card-title><h1>Thank you for your feedback!</h1></mat-card-title>
+      <mat-card-subtitle>The store team will use it to improve your next visit.</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <dl class="summary">
+        <dt>Store</dt><dd>{{ result.storeName }}</dd>
+        <dt>Rating</dt><dd>{{ result.rating }} / 5</dd>
+        <dt>Topic</dt><dd>{{ label(result.category) }}</dd>
+        <dt>Tone</dt>
+        <dd><span class="badge" [class]="sentimentBadge(result.sentiment).css">{{ sentimentBadge(result.sentiment).symbol }} {{ sentimentBadge(result.sentiment).text }}</span></dd>
+      </dl>
+    </mat-card-content>
+    <mat-card-actions>
+      <button mat-flat-button type="button" (click)="startOver()">Give more feedback</button>
+      <a mat-button routerLink="/feedback/mine">View my feedback</a>
+    </mat-card-actions>
+  </mat-card>
+} @else {
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <mat-card-title><h1>How was your visit?</h1></mat-card-title>
+      <mat-card-subtitle>Your feedback goes straight to the store manager.</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (formError()) {
+          <p class="form-error" role="alert">{{ formError() }}</p>
+        }
+
+        <fieldset class="rating">
+          <legend>Overall rating <span aria-hidden="true">*</span></legend>
+          <app-star-rating formControlName="rating" label="Overall rating" />
+          @if (form.controls.rating.touched && form.controls.rating.invalid) {
+            <p class="field-error" role="alert">{{ errorMessage(form.controls.rating, 'Rating') }}</p>
+          }
+        </fieldset>
+
+        <div class="row">
+          <mat-form-field appearance="outline">
+            <mat-label>Store</mat-label>
+            <mat-select formControlName="storeId" required>
+              @for (store of stores(); track store.id) {
+                <mat-option [value]="store.id">{{ store.name }} - {{ store.city }}</mat-option>
+              }
+            </mat-select>
+            <mat-error>{{ errorMessage(form.controls.storeId, 'Store') }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Where did you shop?</mat-label>
+            <mat-select formControlName="channel" required>
+              @for (channel of lookups()?.channels ?? []; track channel.value) {
+                <mat-option [value]="channel.value">{{ channel.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div class="row">
+          <mat-form-field appearance="outline">
+            <mat-label>Visit date</mat-label>
+            <input matInput type="date" formControlName="visitDate" [max]="today" />
+            <mat-error>{{ errorMessage(form.controls.visitDate, 'Visit date') }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Topic (optional)</mat-label>
+            <mat-select formControlName="categoryHint">
+              <mat-option [value]="null">Let us work it out</mat-option>
+              @for (category of lookups()?.categories ?? []; track category.value) {
+                @if (category.value !== 'Other') {
+                  <mat-option [value]="category.value">{{ category.label }}</mat-option>
+                }
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ commentRequired ? 'Tell us what went wrong' : 'Comments (optional)' }}</mat-label>
+          <textarea matInput formControlName="comment" rows="5" [maxlength]="maxCommentLength" [required]="commentRequired"></textarea>
+          <mat-hint align="end">{{ form.controls.comment.value?.length ?? 0 }} / {{ maxCommentLength }}</mat-hint>
+          <mat-error>{{ errorMessage(form.controls.comment, 'Comment') }}</mat-error>
+        </mat-form-field>
+
+        <div class="actions">
+          <button mat-flat-button type="submit" [disabled]="submitting()">
+            @if (submitting()) { <mat-spinner diameter="18" /> } Submit feedback
+          </button>
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+}

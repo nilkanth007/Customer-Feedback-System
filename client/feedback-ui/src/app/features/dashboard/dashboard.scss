@@ -1,0 +1,33 @@
+.page-header { margin-bottom: 8px; }
+h1 { font: var(--mat-sys-headline-small); margin: 0; }
+.subtitle { color: var(--mat-sys-on-surface-variant); margin: 4px 0 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+.filters mat-form-field { width: 200px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 16px 0; }
+.kpi { padding: 16px 20px; }
+.kpi-title { font: var(--mat-sys-title-small); color: var(--mat-sys-on-surface-variant); margin: 0; }
+.kpi-value { font-size: 2rem; font-weight: 600; margin: 8px 0 4px; }
+.kpi-delta { margin: 0; font: var(--mat-sys-body-medium); }
+.kpi-delta.good { color: #006c10; }
+.kpi-delta.bad { color: #c62828; }
+.kpi-delta.flat, .vs { color: var(--mat-sys-on-surface-variant); }
+.vs { margin-left: 4px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.chart-card { padding: 16px; min-width: 0; }
+.wide { grid-column: 1 / -1; }
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.card-header h2 { font: var(--mat-sys-title-medium); margin: 0; }
+.caption { margin: 2px 0 0; color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-body-small); }
+.chart { position: relative; height: 280px; }
+.data-table { width: 100%; border-collapse: collapse; font: var(--mat-sys-body-medium); }
+.data-table th { text-align: left; color: var(--mat-sys-on-surface-variant); font-weight: 500; border-bottom: 1px solid var(--mat-sys-outline-variant); padding: 8px 6px; }
+.data-table td { border-bottom: 1px solid var(--mat-sys-surface-variant); padding: 8px 6px; }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.recent li { border-bottom: 1px solid var(--mat-sys-surface-variant); padding-bottom: 10px; }
+.recent p { margin: 6px 0 0; }
+.recent-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.recent-meta time { margin-left: auto; color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-body-small); }
+.message { padding: 16px; margin: 16px 0; display: flex; align-items: center; gap: 16px; }
+.message p, .empty { margin: 0; color: var(--mat-sys-on-surface-variant); }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }

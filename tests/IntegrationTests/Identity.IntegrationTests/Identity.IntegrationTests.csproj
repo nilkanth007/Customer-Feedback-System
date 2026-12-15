@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Identity\Identity.Api\Identity.Api.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Common\*.cs" LinkBase="Common" />
+  </ItemGroup>
+</Project>

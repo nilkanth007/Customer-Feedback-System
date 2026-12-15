@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura,opencover</Format>
+          <Include>[Identity.*]*,[Feedback.*]*,[Analytics.*]*,[BuildingBlocks.*]*</Include>
+          <Exclude>[*.UnitTests]*,[*.IntegrationTests]*</Exclude>
+          <!-- Generated EF migrations, design-time factories and composition roots carry no business logic -->
+          <ExcludeByFile>**/Migrations/*.cs,**/Program.cs,**/*DbContextFactory.cs</ExcludeByFile>
+          <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <SkipAutoProps>true</SkipAutoProps>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

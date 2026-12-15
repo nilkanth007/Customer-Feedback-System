@@ -1,0 +1,10 @@
+:host { display: flex; justify-content: center; padding-top: 32px; }
+.auth-card { width: 100%; max-width: 440px; padding: 8px; }
+h1 { font: var(--mat-sys-headline-small); margin: 0 0 4px; }
+form { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
+button[type='submit'] { margin-top: 8px; height: 44px; }
+mat-spinner { display: inline-block; margin-right: 8px; vertical-align: middle; }
+.form-error { color: var(--mat-sys-error); background: var(--mat-sys-error-container); padding: 10px 12px; border-radius: 8px; margin: 0 0 8px; }
+mat-card-footer p { padding: 0 16px 8px; color: var(--mat-sys-on-surface-variant); }
+.hint { font: var(--mat-sys-body-small); color: var(--mat-sys-on-surface-variant); margin: -4px 0 8px; }
+.confirm { margin-top: 12px; }
