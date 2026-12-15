@@ -14,6 +14,8 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 | Frontend | Angular 22, Angular Material, Chart.js |
 | Quality | xUnit, Moq, Vitest, coverlet, SonarAnalyzer + SonarQube, k6 |
 
+> The implementation plan (scope, architecture, how each technical expectation is met, delivery phases and results) is also available as a Word document: [docs/Customer-Feedback-System-Plan.docx](docs/Customer-Feedback-System-Plan.docx).
+
 > .NET 8 reached end of support in November 2026, so the solution targets **.NET 10 LTS**, which satisfies the ".NET Core 6+" requirement.
 
 ---
