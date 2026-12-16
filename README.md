@@ -14,7 +14,11 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 | Frontend | Angular 22, Angular Material, Chart.js |
 | Quality | xUnit, Moq, Vitest, coverlet, SonarAnalyzer + SonarQube, k6 |
 
-> The implementation plan (scope, architecture, how each technical expectation is met, delivery phases and results) is also available as a Word document: [docs/Customer-Feedback-System-Plan.docx](docs/Customer-Feedback-System-Plan.docx).
+> **Documents (Word, in `docs/`):**
+> * [Run Guide](docs/Run-Guide.docx) - install, start, use, test and troubleshoot, step by step with screenshots
+> * [KT and Demo Guide](docs/KT-and-Demo-Guide.docx) - every concept explained in plain language, each user journey step by step, a timed demo script and likely questions
+> * [Architecture Document](docs/Architecture.docx) - components, data model, flows, messaging, caching, security, deployment and decisions
+> * [Implementation Plan](docs/Customer-Feedback-System-Plan.docx) - scope, phases and how each technical expectation is met
 
 > .NET 8 reached end of support in November 2026, so the solution targets **.NET 10 LTS**, which satisfies the ".NET Core 6+" requirement.
 
@@ -57,7 +61,7 @@ flowchart LR
 * **Independent, loosely coupled services.** Each service owns its database and can be deployed on its own. Services never read each other's tables.
 * **Synchronous REST** from the SPA through the gateway; **asynchronous messaging** between services:
   1. When feedback is submitted, the Feedback service writes the entry **and** a `FeedbackSubmittedEvent` to its outbox table **in one transaction**.
-  2. A background dispatcher publishes outbox rows to RabbitMQ with publisher confirms.
+  2. A background dispatcher publishes outbox rows to RabbitMQ with publisher confirms. Messages are published as *mandatory*, so if no consumer queue exists yet (for example Analytics has not started) the broker returns them and the outbox retries with exponential back-off instead of the event being dropped.
   3. The Analytics service consumes the events in order from a durable queue. A `ProcessedEvents` table makes handling idempotent; failures are retried with back-off and then dead-lettered to `analytics.feedback-events.dlq`.
   4. The consumer updates small **pre-aggregated tables** (per store per day, per category per day), so dashboard queries never scan raw feedback. It then invalidates the Redis cache region.
 * Manager re-categorization publishes `FeedbackRecategorizedEvent`, which moves counts between category aggregates.
@@ -98,7 +102,7 @@ Docker Desktop must be running ("Engine running") before `start.bat` or `start-d
 
 The options below do the same steps by hand, and also work on macOS and Linux.
 
-**Prerequisites:** Docker Desktop. For option B you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 22 or newer](https://nodejs.org).
+**Prerequisites:** Docker Desktop. For option B you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 24 LTS or 22.22+](https://nodejs.org).
 
 ### Option A: everything in Docker (one command)
 
@@ -233,8 +237,8 @@ Three services plus a gateway, with a database per service. Synchronous REST goe
 * Angular's error interceptor turns responses into `ApiError` and shows a notification (with the correlation reference) for network, 5xx, 403 and 429 errors.
 
 ### Unit testing
-* **Backend**: 259 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
-  * **96.5% line and 85.4% branch coverage** (generated EF migrations and composition roots excluded).
+* **Backend**: 265 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
+  * **96.5% line and 85.5% branch coverage** (generated EF migrations and composition roots excluded).
   * RabbitMQ publish/consume/retry/DLQ tests run against a real broker when `CFS_TEST_RABBITMQ` is set (CI sets it).
 * **Frontend**: 29 Vitest tests covering the auth service, interceptors (token refresh), guards, validators, the star-rating control, the feedback form and KPI logic.
 
