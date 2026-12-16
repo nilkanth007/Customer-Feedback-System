@@ -102,6 +102,7 @@ public static class ServiceDefaults
         app.UseAuthorization();
         configurePipeline?.Invoke(app);
         app.MapControllers();
+        app.MapHttpEventReceiver();
         app.MapHealthEndpoints();
         return app;
     }

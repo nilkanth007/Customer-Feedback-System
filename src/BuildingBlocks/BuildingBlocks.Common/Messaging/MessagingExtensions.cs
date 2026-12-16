@@ -7,11 +7,16 @@ namespace BuildingBlocks.Common.Messaging;
 
 public static class MessagingExtensions
 {
-    /// <summary>Registers the RabbitMQ connection, publisher and health check (or no-op versions when disabled).</summary>
+    /// <summary>
+    /// Registers the event publisher: RabbitMQ (normal), plain HTTP (<c>HttpEvents:Enabled</c>, lite mode without
+    /// a broker) or a no-op publisher when messaging is switched off (tests).
+    /// </summary>
     public static IServiceCollection AddRabbitMqMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection(RabbitMqOptions.SectionName);
         var options = services.AddOptions<RabbitMqOptions>().Bind(section);
+        var httpSection = configuration.GetSection(HttpEventsOptions.SectionName);
+        var httpOptions = services.AddOptions<HttpEventsOptions>().Bind(httpSection);
 
         if (section.GetValue(nameof(RabbitMqOptions.Enabled), defaultValue: true))
         {
@@ -20,6 +25,13 @@ public static class MessagingExtensions
             services.AddSingleton<IRabbitMqConnection, RabbitMqConnection>();
             services.AddSingleton<IEventBus, RabbitMqEventBus>();
             services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
+        }
+        else if (httpSection.GetValue(nameof(HttpEventsOptions.Enabled), defaultValue: false))
+        {
+            httpOptions.ValidateDataAnnotations().ValidateOnStart();
+            var timeout = httpSection.GetValue(nameof(HttpEventsOptions.TimeoutSeconds), defaultValue: 10);
+            services.AddHttpClient(HttpEventBus.ClientName, client => client.Timeout = TimeSpan.FromSeconds(timeout));
+            services.AddSingleton<IEventBus, HttpEventBus>();
         }
         else
         {
