@@ -84,8 +84,9 @@ if errorlevel 1 (
 echo.
 echo  ==========================================
 echo   Setup complete. Next steps:
-echo     start.bat       - run everything in Docker, then open http://localhost:8080
-echo     start-dev.bat   - run services locally for development, http://localhost:4200
+echo     start.bat       - run everything in Docker, then open http://localhost:18080
+echo     start-dev.bat   - run services locally for development, http://localhost:18200
+echo     Ports can be changed in the .env file.
 echo     run-tests.bat   - run all tests
 echo     stop.bat        - stop the Docker containers
 echo  ==========================================
@@ -132,18 +133,20 @@ set "INSTALLED=1"
 exit /b 0
 
 rem ---------------------------------------------------------------------------
-rem  :ensure_node - the Angular 22 client needs Node.js 22 or newer
+rem  :ensure_node - the Angular 22 client needs Node.js 22.22+ or 24+
 rem ---------------------------------------------------------------------------
 :ensure_node
 set "NODE_MAJOR=0"
-for /f "tokens=1 delims=." %%v in ('node -v 2^>nul') do set "NODE_MAJOR=%%v"
-set "NODE_MAJOR=%NODE_MAJOR:v=%"
-if %NODE_MAJOR% GEQ 22 (
-  echo   [ok] Node.js %NODE_MAJOR% is installed
-  exit /b 0
+set "NODE_MINOR=0"
+for /f "tokens=1,2 delims=." %%v in ('node -v 2^>nul') do (
+  set "NODE_MAJOR=%%v"
+  set "NODE_MINOR=%%w"
 )
+set "NODE_MAJOR=%NODE_MAJOR:v=%"
+if %NODE_MAJOR% GEQ 24 goto :node_ok
+if %NODE_MAJOR% EQU 22 if %NODE_MINOR% GEQ 22 goto :node_ok
 if %NODE_MAJOR% GTR 0 (
-  echo   [..] Node.js %NODE_MAJOR% is too old - upgrading to the current LTS
+  echo   [..] Node.js %NODE_MAJOR%.%NODE_MINOR% is too old - upgrading to the current LTS
   winget upgrade --id OpenJS.NodeJS.LTS --exact --silent --accept-package-agreements --accept-source-agreements
 ) else (
   echo   [..] Installing Node.js LTS
@@ -155,6 +158,10 @@ if errorlevel 1 (
   exit /b 1
 )
 set "INSTALLED=1"
+exit /b 0
+
+:node_ok
+echo   [ok] Node.js %NODE_MAJOR%.%NODE_MINOR% is installed
 exit /b 0
 
 rem ---------------------------------------------------------------------------

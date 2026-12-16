@@ -2,12 +2,16 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 
 namespace BuildingBlocks.Common.Messaging;
 
 /// <summary>
 /// Publishes persistent messages to the topic exchange using publisher confirms, so a
 /// publish only succeeds once the broker has taken responsibility for the message.
+/// Messages are published as <c>mandatory</c>: if no queue is bound for the routing key yet
+/// (for example the consumer has not started), the broker returns the message and the publish
+/// fails, so the outbox keeps it and retries instead of the event being silently dropped.
 /// </summary>
 public sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
 {
@@ -43,12 +47,18 @@ public sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
             await channel.BasicPublishAsync(
                 exchange: _options.Exchange,
                 routingKey: message.RoutingKey,
-                mandatory: false,
+                mandatory: true,
                 basicProperties: properties,
                 body: Encoding.UTF8.GetBytes(message.Payload),
                 cancellationToken: cancellationToken);
 
             _logger.LogInformation("Published {RoutingKey} message {MessageId}", message.RoutingKey, message.MessageId);
+        }
+        catch (PublishReturnException ex)
+        {
+            _logger.LogWarning("No queue is bound for {RoutingKey} yet (broker reply {ReplyCode} {ReplyText}); message {MessageId} will be retried",
+                message.RoutingKey, ex.ReplyCode, ex.ReplyText, message.MessageId);
+            throw;
         }
         catch
         {

@@ -1,7 +1,7 @@
 // k6 load test for the Customer Feedback System (through the API gateway).
 //
 //   k6 run tests/load/load-test.js
-//   k6 run -e BASE_URL=http://localhost:5100 -e VUS=50 -e DURATION=2m tests/load/load-test.js
+//   k6 run -e BASE_URL=http://localhost:18100 -e VUS=50 -e DURATION=2m tests/load/load-test.js
 //
 // The gateway rate-limits each client IP (default 300 req/min). Raise it for load tests,
 // e.g. GATEWAY_RATE_LIMIT=100000 in .env (docker) or RateLimiting__GlobalPermitsPerMinute=100000.
@@ -9,7 +9,7 @@ import http from 'k6/http';
 import { check, group, sleep } from 'k6';
 import { Trend } from 'k6/metrics';
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:5100';
+const BASE_URL = __ENV.BASE_URL || 'http://localhost:18100';
 const VUS = Number(__ENV.VUS || 20);
 const DURATION = __ENV.DURATION || '1m';
 const MANAGER_EMAIL = __ENV.MANAGER_EMAIL || 'manager@cfs.local';

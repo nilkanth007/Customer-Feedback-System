@@ -16,7 +16,7 @@ Thresholds (the run fails if any is missed): error rate < 1 %, overall p95 < 300
 #    GATEWAY_RATE_LIMIT=100000      then: docker compose up -d gateway
 # 2. Run (k6: https://grafana.com/docs/k6/latest/set-up/install-k6/)
 k6 run tests/load/load-test.js
-k6 run -e BASE_URL=http://localhost:5100 -e VUS=50 -e DURATION=2m tests/load/load-test.js
+k6 run -e BASE_URL=http://localhost:18100 -e VUS=50 -e DURATION=2m tests/load/load-test.js
 ```
 
 ## Baseline result

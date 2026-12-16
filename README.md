@@ -39,7 +39,7 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 
 ```mermaid
 flowchart LR
-    UI["Angular SPA<br/>(nginx :8080 / ng serve :4200)"] -->|HTTPS + JWT| GW["API Gateway (YARP)<br/>:5100<br/>JWT · rate limit · CORS"]
+    UI["Angular SPA<br/>(nginx :18080 / ng serve :18200)"] -->|HTTPS + JWT| GW["API Gateway (YARP)<br/>:18100<br/>JWT · rate limit · CORS"]
     GW -->|REST| ID["Identity API<br/>register · login · refresh · roles"]
     GW -->|REST| FB["Feedback API<br/>submit · list · categorize"]
     GW -->|REST| AN["Analytics API<br/>KPIs · trends · breakdowns"]
@@ -73,10 +73,26 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 | File | What it does |
 |---|---|
 | `install-tools.bat` | Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, Docker Desktop and, optionally, k6. Then restores the .NET tools and packages, installs the Angular packages and creates `.env`. Run it again after a first-time install if it asks you to reopen the window. |
-| `start.bat` | Starts everything in Docker, waits until it is ready and opens http://localhost:8080. Add `--rebuild` to force fresh images. |
-| `start-dev.bat` | Development mode: infrastructure in Docker, the .NET services and the Angular dev server on your machine, opening http://localhost:4200. Ctrl+C stops the services. |
+| `start.bat` | Starts everything in Docker, waits until it is ready and opens http://localhost:18080. Add `--rebuild` to force fresh images. |
+| `start-dev.bat` | Development mode: infrastructure in Docker, the .NET services and the Angular dev server on your machine, opening http://localhost:18200. Ctrl+C stops the services. |
 | `stop.bat` | Stops the Docker containers and keeps the data. `stop.bat --clean` also deletes the databases, queues and logs. |
 | `run-tests.bat` | Runs all .NET and Angular tests with coverage; the backend report is in `coverage\index.html`. |
+
+**Ports.** Every port on your computer is set in `.env` and they are deliberately non-default, so they don't clash with a local SQL Server, Redis, RabbitMQ, IIS or Angular install:
+
+| Setting in `.env` | Default | Used for |
+|---|---|---|
+| `WEB_PORT` | 18080 | Web app in Docker (`start.bat`) |
+| `DEV_WEB_PORT` | 18200 | Web app in development mode (`start-dev.bat`) |
+| `GATEWAY_PORT` | 18100 | API gateway |
+| `IDENTITY_PORT`, `FEEDBACK_PORT`, `ANALYTICS_PORT` | 18101, 18102, 18103 | Services in development mode |
+| `SQL_PORT` | 18433 | SQL Server |
+| `REDIS_PORT` | 18379 | Redis |
+| `RABBITMQ_PORT`, `RABBITMQ_UI_PORT` | 18672, 18673 | RabbitMQ and its management page |
+| `SEQ_PORT` | 18341 | Seq log viewer |
+| `SONAR_PORT` | 18900 | SonarQube (optional) |
+
+If a port is taken, change it in `.env` and run the script again. Inside Docker the containers still talk to each other on their standard ports.
 
 Docker Desktop must be running ("Engine running") before `start.bat` or `start-dev.bat`. A first-time Docker Desktop install may ask you to sign out or restart Windows.
 
@@ -93,10 +109,10 @@ docker compose up --build
 
 | What | URL |
 |---|---|
-| Web app | http://localhost:8080 |
-| API gateway | http://localhost:5100 |
-| Seq (logs) | http://localhost:5341 |
-| RabbitMQ management | http://localhost:15672 (user/password from `.env`) |
+| Web app | http://localhost:18080 |
+| API gateway | http://localhost:18100 |
+| Seq (logs) | http://localhost:18341 |
+| RabbitMQ management | http://localhost:18673 (user/password from `.env`) |
 
 The first start takes a few minutes: it builds the images, waits for SQL Server, applies EF Core migrations, and seeds stores, keyword rules, two staff accounts and 200 demo feedback entries.
 
@@ -110,9 +126,9 @@ This starts SQL Server, Redis, RabbitMQ and Seq in Docker, then runs the four .N
 
 | What | URL |
 |---|---|
-| Web app | http://localhost:4200 |
-| Gateway | http://localhost:5100 |
-| Swagger UI | http://localhost:5101/swagger (identity), http://localhost:5102/swagger (feedback), http://localhost:5103/swagger (analytics) |
+| Web app | http://localhost:18200 |
+| Gateway | http://localhost:18100 |
+| Swagger UI | http://localhost:18101/swagger (identity), http://localhost:18102/swagger (feedback), http://localhost:18103/swagger (analytics) |
 
 You can also start the pieces by hand: `docker compose up -d sqlserver redis rabbitmq seq`, then `dotnet run --project src/Services/Identity/Identity.Api` (and the Feedback API, Analytics API and `src/Gateway/ApiGateway`), then `npm start` in `client/feedback-ui`.
 
@@ -136,7 +152,7 @@ Self-registration always creates a **Customer**. Staff roles are granted by an a
 
 ## API overview
 
-All endpoints go through the gateway (`http://localhost:5100`). Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
+All endpoints go through the gateway (`http://localhost:18100`). Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
 
 | Method & path | Who | Purpose |
 |---|---|---|
@@ -288,7 +304,7 @@ Tampered values or a wrong key stop the service at startup. Other options:
 ```bash
 dotnet test CustomerFeedbackSystem.sln                  # all backend tests
 ./scripts/test-with-coverage.sh                          # + HTML coverage report in ./coverage
-CFS_TEST_RABBITMQ=localhost:5672:cfs:Dev_Rabbit!2026 dotnet test   # include real-broker tests
+CFS_TEST_RABBITMQ=localhost:18672:cfs:Dev_Rabbit!2026 dotnet test   # include real-broker tests
 
 cd client/feedback-ui && npm run test:ci                 # Angular unit tests + coverage
 
@@ -310,7 +326,7 @@ k6 run tests/load/load-test.js                           # load test (see tests/
 * Analyzers run on every build, and warnings fail the build.
 * Local SonarQube:
   ```bash
-  docker compose --profile quality up -d sonarqube        # http://localhost:9000 (admin/admin on first login)
+  docker compose --profile quality up -d sonarqube        # http://localhost:18900 (admin/admin on first login)
   SONAR_TOKEN=<token> ./scripts/sonar-scan.sh             # analysis + coverage upload
   ```
 * CI (`.github/workflows/ci.yml`):

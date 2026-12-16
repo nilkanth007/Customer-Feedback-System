@@ -1,4 +1,5 @@
-# Full local environment:   cp .env.example .env && docker compose up --build
+# Full local environment:   cp .env.example .env && docker compose up --build     (Windows: start.bat)
+# Host ports come from .env (WEB_PORT, GATEWAY_PORT, SQL_PORT, ...); containers use the standard ports internally.
 # Infrastructure only:      docker compose up -d sqlserver redis rabbitmq seq   (then run the services with dotnet run)
 name: customer-feedback
 
@@ -9,6 +10,8 @@ x-dotnet-env: &dotnet-env
   Redis__Enabled: "true"
   Redis__ConnectionString: redis:6379,abortConnect=false
   RabbitMq__HostName: rabbitmq
+  # Containers talk to each other on the standard internal ports (5672, 6379, 1433), not the host ports from .env.
+  RabbitMq__Port: "5672"
   RabbitMq__UserName: ${RABBITMQ_USER:-cfs}
   RabbitMq__Password: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
   Database__ApplyMigrationsOnStartup: "true"
@@ -23,7 +26,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env}
       MSSQL_PID: Developer
-    ports: ["127.0.0.1:1433:1433"]
+    ports: ["127.0.0.1:${SQL_PORT:-18433}:1433"]
     volumes: [sql-data:/var/opt/mssql]
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
@@ -35,7 +38,7 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["127.0.0.1:${REDIS_PORT:-18379}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -46,7 +49,7 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-cfs}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
-    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    ports: ["127.0.0.1:${RABBITMQ_PORT:-18672}:5672", "127.0.0.1:${RABBITMQ_UI_PORT:-18673}:15672"]
     volumes: [rabbit-data:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -58,7 +61,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
-    ports: ["127.0.0.1:5341:80"]
+    ports: ["127.0.0.1:${SEQ_PORT:-18341}:80"]
     volumes: [seq-data:/data]
 
   identity-api:
@@ -128,32 +131,32 @@ services:
       CFS_CONFIG_KEY: ${CFS_CONFIG_KEY:-}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
       RateLimiting__GlobalPermitsPerMinute: ${GATEWAY_RATE_LIMIT:-300}
-      Cors__AllowedOrigins__0: http://localhost:4200
-      Cors__AllowedOrigins__1: http://localhost:8080
+      Cors__AllowedOrigins__0: http://localhost:${DEV_WEB_PORT:-18200}
+      Cors__AllowedOrigins__1: http://localhost:${WEB_PORT:-18080}
       ReverseProxy__Clusters__identity__Destinations__d1__Address: http://identity-api:8080/
       ReverseProxy__Clusters__feedback__Destinations__d1__Address: http://feedback-api:8080/
       ReverseProxy__Clusters__analytics__Destinations__d1__Address: http://analytics-api:8080/
       Serilog__Using__1: Serilog.Sinks.Seq
       Serilog__WriteTo__1__Name: Seq
       Serilog__WriteTo__1__Args__serverUrl: http://seq:80
-    ports: ["127.0.0.1:5100:8080"]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-18100}:8080"]
     depends_on: [identity-api, feedback-api, analytics-api]
     restart: unless-stopped
 
   web:
     build:
       context: client/feedback-ui
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:${WEB_PORT:-18080}:8080"]
     depends_on: [gateway]
     restart: unless-stopped
 
-  # Static code analysis (optional):  docker compose --profile quality up -d sonarqube  -> http://localhost:9000
+  # Static code analysis (optional):  docker compose --profile quality up -d sonarqube  -> http://localhost:18900
   sonarqube:
     image: sonarqube:lts-community
     profiles: ["quality"]
     environment:
       SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
-    ports: ["127.0.0.1:9000:9000"]
+    ports: ["127.0.0.1:${SONAR_PORT:-18900}:9000"]
     volumes: [sonar-data:/opt/sonarqube/data]
 
 volumes:

@@ -4,7 +4,7 @@
     "ApiGateway": {
       "commandName": "Project",
       "launchBrowser": false,
-      "applicationUrl": "http://localhost:5100",
+      "applicationUrl": "http://localhost:18100",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }

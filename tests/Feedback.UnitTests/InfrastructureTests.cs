@@ -123,11 +123,11 @@ public class InfrastructureTests
             .Callback<OutgoingMessage, CancellationToken>((m, _) => published.Add(m))
             .Returns(Task.CompletedTask);
 
-        var count = await Dispatcher(db, bus.Object).DispatchPendingAsync(CancellationToken.None);
+        var first = await Dispatcher(db, bus.Object).DispatchPendingAsync(CancellationToken.None);
         var again = await Dispatcher(db, bus.Object).DispatchPendingAsync(CancellationToken.None);
 
-        Assert.Equal(3, count);
-        Assert.Equal(0, again);
+        Assert.Equal(new OutboxDispatchResult(3, false), first);
+        Assert.Equal(new OutboxDispatchResult(0, false), again);
         Assert.All(db.OutboxMessages, m => Assert.NotNull(m.ProcessedAtUtc));
         Assert.Equal(db.OutboxMessages.OrderBy(m => m.OccurredAtUtc).Select(m => m.Id), published.Select(p => p.MessageId));
         Assert.Contains("\"newCategory\":\"Pricing\"", published[0].Payload, StringComparison.Ordinal);
@@ -142,9 +142,9 @@ public class InfrastructureTests
         bus.Setup(b => b.PublishAsync(It.IsAny<OutgoingMessage>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("broker down"));
         var dispatcher = Dispatcher(db, bus.Object);
 
-        Assert.Equal(0, await dispatcher.DispatchPendingAsync(CancellationToken.None));
+        Assert.Equal(new OutboxDispatchResult(0, true), await dispatcher.DispatchPendingAsync(CancellationToken.None));
         await dispatcher.DispatchPendingAsync(CancellationToken.None);
-        Assert.Equal(0, await dispatcher.DispatchPendingAsync(CancellationToken.None));
+        Assert.Equal(new OutboxDispatchResult(0, true), await dispatcher.DispatchPendingAsync(CancellationToken.None));
 
         var first = db.OutboxMessages.OrderBy(m => m.OccurredAtUtc).First();
         Assert.Equal(2, first.Attempts);
@@ -172,6 +172,25 @@ public class InfrastructureTests
         Assert.Equal(25, db.Feedback.Count());
         Assert.Equal(25, db.OutboxMessages.Count());
         Assert.Contains(db.Feedback, f => f.Category != FeedbackCategory.Other);
+    }
+}
+
+public class OutboxBackoffTests
+{
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 4)]
+    [InlineData(3, 16)]
+    [InlineData(10, 60)]
+    [InlineData(50, 60)]
+    public void Delay_grows_exponentially_after_failures_and_is_capped(int failures, int expectedSeconds)
+    {
+        var service = new OutboxProcessorService(
+            Mock.Of<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(),
+            Options.Create(new OutboxOptions { PollingIntervalSeconds = 2, MaxBackoffSeconds = 60 }),
+            NullLogger<OutboxProcessorService>.Instance);
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), service.NextDelay(failures));
     }
 }
 

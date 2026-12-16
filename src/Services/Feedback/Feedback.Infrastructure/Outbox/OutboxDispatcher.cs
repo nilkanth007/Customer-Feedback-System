@@ -19,12 +19,22 @@ public sealed class OutboxOptions
     [Range(1, 500)]
     public int BatchSize { get; set; } = 50;
 
-    [Range(1, 100)]
-    public int MaxAttempts { get; set; } = 20;
+    /// <summary>Publish attempts per message before it is parked (with back-off this covers many hours of broker outage).</summary>
+    [Range(1, 100_000)]
+    public int MaxAttempts { get; set; } = 1000;
+
+    /// <summary>Upper bound for the back-off delay after failed publish cycles.</summary>
+    [Range(1, 3600)]
+    public int MaxBackoffSeconds { get; set; } = 60;
 
     [Range(1, 365)]
     public int RetentionDays { get; set; } = 7;
 }
+
+/// <summary>Outcome of one dispatch cycle.</summary>
+/// <param name="Published">Messages published in this cycle.</param>
+/// <param name="Failed">True when a publish failed (broker down or no consumer queue bound yet).</param>
+public sealed record OutboxDispatchResult(int Published, bool Failed);
 
 /// <summary>Publishes pending outbox messages in order of occurrence.</summary>
 public sealed class OutboxDispatcher
@@ -44,8 +54,7 @@ public sealed class OutboxDispatcher
         _logger = logger;
     }
 
-    /// <returns>The number of messages published.</returns>
-    public async Task<int> DispatchPendingAsync(CancellationToken cancellationToken)
+    public async Task<OutboxDispatchResult> DispatchPendingAsync(CancellationToken cancellationToken)
     {
         var pending = await _db.OutboxMessages
             .Where(m => m.ProcessedAtUtc == null && m.Attempts < _options.MaxAttempts)
@@ -54,6 +63,7 @@ public sealed class OutboxDispatcher
             .ToListAsync(cancellationToken);
 
         var published = 0;
+        var failed = false;
         foreach (var message in pending)
         {
             try
@@ -75,7 +85,8 @@ public sealed class OutboxDispatcher
                     _logger.LogError("Outbox message {MessageId} exceeded {MaxAttempts} attempts and will no longer be retried", message.Id, _options.MaxAttempts);
                 }
 
-                // Stop the batch to preserve ordering while the broker is unavailable.
+                // Stop the batch to preserve ordering while the broker or the consumer is unavailable.
+                failed = true;
                 break;
             }
         }
@@ -85,7 +96,7 @@ public sealed class OutboxDispatcher
             await _db.SaveChangesAsync(cancellationToken);
         }
 
-        return published;
+        return new OutboxDispatchResult(published, failed);
     }
 
     /// <summary>Deletes published messages older than the retention period.</summary>
@@ -101,7 +112,10 @@ public sealed class OutboxDispatcher
     }
 }
 
-/// <summary>Background worker that polls the outbox and publishes messages to RabbitMQ.</summary>
+/// <summary>
+/// Background worker that polls the outbox and publishes messages to RabbitMQ. After a failed
+/// cycle it waits progressively longer (exponential back-off, capped) before trying again.
+/// </summary>
 public sealed class OutboxProcessorService : BackgroundService
 {
     private static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(1);
@@ -120,18 +134,19 @@ public sealed class OutboxProcessorService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lastPurge = DateTime.MinValue;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_options.PollingIntervalSeconds));
+        var consecutiveFailures = 0;
 
-        do
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
-                var published = await dispatcher.DispatchPendingAsync(stoppingToken);
-                if (published > 0)
+                var result = await dispatcher.DispatchPendingAsync(stoppingToken);
+                consecutiveFailures = result.Failed ? consecutiveFailures + 1 : 0;
+                if (result.Published > 0)
                 {
-                    _logger.LogDebug("Outbox published {Count} message(s)", published);
+                    _logger.LogDebug("Outbox published {Count} message(s)", result.Published);
                 }
 
                 if (DateTime.UtcNow - lastPurge > PurgeInterval)
@@ -143,9 +158,23 @@ public sealed class OutboxProcessorService : BackgroundService
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                consecutiveFailures++;
                 _logger.LogError(ex, "Outbox processing cycle failed");
             }
+
+            await Task.Delay(NextDelay(consecutiveFailures), stoppingToken);
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    internal TimeSpan NextDelay(int consecutiveFailures)
+    {
+        var poll = TimeSpan.FromSeconds(_options.PollingIntervalSeconds);
+        if (consecutiveFailures == 0)
+        {
+            return poll;
+        }
+
+        var backoff = poll.TotalSeconds * Math.Pow(2, Math.Min(consecutiveFailures, 10));
+        return TimeSpan.FromSeconds(Math.Min(backoff, _options.MaxBackoffSeconds));
     }
 }

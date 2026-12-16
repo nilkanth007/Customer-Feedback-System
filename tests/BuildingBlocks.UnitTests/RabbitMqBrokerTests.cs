@@ -92,6 +92,20 @@ public class RabbitMqBrokerTests
         await channel.ExchangeDeleteAsync(options.Value.DeadLetterExchange);
     }
 
+    [BrokerFact]
+    public async Task Publishing_with_no_queue_bound_fails_so_the_outbox_keeps_the_message()
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(Options());
+        await using var connection = new RabbitMqConnection(options, NullLogger<RabbitMqConnection>.Instance);
+        await using var bus = new RabbitMqEventBus(connection, options, NullLogger<RabbitMqEventBus>.Instance);
+
+        await Assert.ThrowsAsync<RabbitMQ.Client.Exceptions.PublishReturnException>(() =>
+            bus.PublishAsync(new OutgoingMessage(Guid.NewGuid(), "nobody.listens", "{}"), CancellationToken.None));
+
+        await using var channel = await (await connection.GetConnectionAsync(CancellationToken.None)).CreateChannelAsync();
+        await channel.ExchangeDeleteAsync(options.Value.Exchange);
+    }
+
     [Fact]
     public async Task Health_check_reports_unhealthy_when_broker_is_unreachable()
     {
