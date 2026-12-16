@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "nil/**"]
+    branches: [master, main, "nil/**"]
   pull_request:
 
 permissions:
@@ -17,15 +17,17 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       # Optional: configure the SONAR_TOKEN secret (and SONAR_HOST_URL / SONAR_ORGANIZATION variables) to enable analysis.
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    # A throw-away SQL Server for the message-queue tests (the app itself needs no containers).
     services:
-      rabbitmq:
-        image: rabbitmq:4-alpine
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
         env:
-          RABBITMQ_DEFAULT_USER: ci
-          RABBITMQ_DEFAULT_PASS: ci-password
-        ports: ["5672:5672"]
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci_Passw0rd!2026
+        ports: ["1433:1433"]
         options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 10s --health-retries 10
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Ci_Passw0rd!2026' -Q 'SELECT 1' -b"
+          --health-interval 10s --health-retries 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +56,7 @@ jobs:
         run: dotnet build CustomerFeedbackSystem.sln -c Release
       - name: Test with coverage
         env:
-          CFS_TEST_RABBITMQ: localhost:5672:ci:ci-password
+          CFS_TEST_SQLSERVER: Server=localhost,1433;User Id=sa;Password=Ci_Passw0rd!2026;TrustServerCertificate=True
         run: dotnet test CustomerFeedbackSystem.sln -c Release --no-build --settings coverage.runsettings --results-directory TestResults --logger trx
       - name: Coverage report
         run: |
@@ -90,13 +92,3 @@ jobs:
       - run: npm ci
       - run: npm run test:ci
       - run: npm run build:prod
-
-  docker:
-    name: Docker images build
-    runs-on: ubuntu-latest
-    needs: [backend, frontend]
-    steps:
-      - uses: actions/checkout@v4
-      - run: cp .env.example .env
-      - run: docker compose config -q
-      - run: docker compose build

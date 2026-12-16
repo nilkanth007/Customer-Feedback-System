@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace IntegrationTests.Common;
 
 /// <summary>
-/// Boots the real API in-memory with the EF Core in-memory provider and Redis/RabbitMQ disabled,
+/// Boots the real API in-memory with the EF Core in-memory provider and the message queue disabled,
 /// so the HTTP pipeline (auth, validation, error handling, controllers, services, repositories) is exercised end to end.
 /// </summary>
 public class ApiFactory<TProgram> : WebApplicationFactory<TProgram>
@@ -18,8 +18,7 @@ public class ApiFactory<TProgram> : WebApplicationFactory<TProgram>
     {
         ["Database:Provider"] = "InMemory",
         ["Database:SeedData"] = "true",
-        ["Redis:Enabled"] = "false",
-        ["RabbitMq:Enabled"] = "false",
+        ["Messaging:Enabled"] = "false",
         ["Jwt:Issuer"] = Issuer,
         ["Jwt:Audience"] = Audience,
         ["Jwt:SigningKey"] = SigningKey,

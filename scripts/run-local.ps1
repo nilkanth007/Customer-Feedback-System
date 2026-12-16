@@ -1,104 +1,102 @@
-# Development mode on Windows: infrastructure in Docker, .NET services and the Angular dev server as local processes.
-# Usually started through start-dev.bat. Every port and password comes from .env. Press Ctrl+C to stop.
+# Runs the whole system on this computer: three .NET microservices and the Angular website.
+# Needs only .NET 10, Node.js and SQL Server (Express or LocalDB). Started by start.bat.
+# Every port, the SQL Server name and the passwords come from .env. Press Ctrl+C to stop everything.
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # no download progress bars from the health checks
+$env:NG_CLI_ANALYTICS = 'false'           # never stop at the Angular usage-data question
 Set-Location (Join-Path $PSScriptRoot '..')
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
-# Load .env (KEY=value lines; # starts a comment line).
-$cfg = @{}
-foreach ($line in Get-Content .env) {
-  if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { $cfg[$Matches[1]] = $Matches[2].Trim() }
+# ---- Settings from .env and the SQL Server to use ---------------------------------------------------
+. (Join-Path $PSScriptRoot 'local-settings.ps1')
+Write-Host "Using SQL Server: $sqlServer ($(if ($sqlUser) { "login $sqlUser" } else { 'Windows login' }))"
+
+# ---- Check the ports are free -------------------------------------------------------------------
+foreach ($entry in $ports.GetEnumerator()) {
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, [int]$entry.Value)
+  try { $listener.Start(); $listener.Stop() }
+  catch { throw "Port $($entry.Value) ($($entry.Key)) is already in use. Close the program using it or change $($entry.Key.ToUpper())_PORT in .env (run stop.bat if an earlier run is still active)." }
 }
-function Get-Setting([string]$name, [string]$default) {
-  if ($cfg.ContainsKey($name) -and $cfg[$name] -ne '') { return $cfg[$name] }
-  return $default
-}
-$ports = @{
-  Web = Get-Setting 'DEV_WEB_PORT' '18200'; Gateway = Get-Setting 'GATEWAY_PORT' '18100'
-  Identity = Get-Setting 'IDENTITY_PORT' '18101'; Feedback = Get-Setting 'FEEDBACK_PORT' '18102'; Analytics = Get-Setting 'ANALYTICS_PORT' '18103'
-  Sql = Get-Setting 'SQL_PORT' '18433'; Redis = Get-Setting 'REDIS_PORT' '18379'; Rabbit = Get-Setting 'RABBITMQ_PORT' '18672'; Seq = Get-Setting 'SEQ_PORT' '18341'
-}
-$sqlPassword = Get-Setting 'SQL_SA_PASSWORD' 'Dev_Passw0rd!2026'
 
-Write-Host 'Starting SQL Server, Redis, RabbitMQ and Seq in Docker...'
-docker compose up -d sqlserver redis rabbitmq seq
-if ($LASTEXITCODE -ne 0) { throw 'docker compose failed.' }
-
-Write-Host 'Waiting for SQL Server and RabbitMQ to become healthy...'
-do {
-  Start-Sleep -Seconds 3
-  $sql = docker inspect -f '{{.State.Health.Status}}' (docker compose ps -q sqlserver)
-  $mq = docker inspect -f '{{.State.Health.Status}}' (docker compose ps -q rabbitmq)
-} until ($sql -eq 'healthy' -and $mq -eq 'healthy')
-
-# Build once up front: four parallel 'dotnet run' builds would fight over the shared project outputs.
+# ---- Build once ---------------------------------------------------------------------------------
 Write-Host 'Building the .NET solution...'
 dotnet build CustomerFeedbackSystem.sln --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed - see the errors above.' }
 
-# Settings shared by all services (environment variables override appsettings.Development.json).
+# ---- Start the three microservices --------------------------------------------------------------
 $common = @{
   'ASPNETCORE_ENVIRONMENT' = 'Development'
   'CFS_CONFIG_KEY' = Get-Setting 'CFS_CONFIG_KEY' ''
   'Jwt__SigningKey' = Get-Setting 'JWT_SIGNING_KEY' 'dev-only-signing-key-change-me-0123456789abcdef'
-  'Redis__ConnectionString' = "localhost:$($ports.Redis),abortConnect=false"
-  'RabbitMq__Port' = $ports.Rabbit
-  'RabbitMq__UserName' = Get-Setting 'RABBITMQ_USER' 'cfs'
-  'RabbitMq__Password' = Get-Setting 'RABBITMQ_PASSWORD' 'Dev_Rabbit!2026'
-  'Serilog__WriteTo__2__Args__serverUrl' = "http://localhost:$($ports.Seq)"
-}
-function Get-ConnectionString([string]$database) {
-  return "Server=localhost,$($ports.Sql);Database=$database;User Id=sa;Password=$sqlPassword;TrustServerCertificate=True;Encrypt=True"
+  'Messaging__ConnectionString' = Get-ConnectionString 'CFS_Messaging'
 }
 $services = @(
-  @{ Name = 'Identity.Api'; Project = 'src/Services/Identity/Identity.Api'; Port = $ports.Identity; Env = @{
+  @{ Name = 'Identity.Api'; Dir = 'src/Services/Identity/Identity.Api'; Port = $ports.Identity; Env = @{
       'ConnectionStrings__IdentityDb' = Get-ConnectionString 'CFS_Identity'
       'Encryption__EmailHashKey' = Get-Setting 'EMAIL_HASH_KEY' 'dev-only-email-hash-key-change-me-0123456789'
       'Seed__Users__0__Email' = Get-Setting 'ADMIN_EMAIL' 'admin@cfs.local'
       'Seed__Users__0__Password' = Get-Setting 'ADMIN_PASSWORD' 'Admin@12345'
       'Seed__Users__1__Email' = Get-Setting 'MANAGER_EMAIL' 'manager@cfs.local'
       'Seed__Users__1__Password' = Get-Setting 'MANAGER_PASSWORD' 'Manager@12345' } },
-  @{ Name = 'Feedback.Api'; Project = 'src/Services/Feedback/Feedback.Api'; Port = $ports.Feedback; Env = @{
+  @{ Name = 'Feedback.Api'; Dir = 'src/Services/Feedback/Feedback.Api'; Port = $ports.Feedback; Env = @{
       'ConnectionStrings__FeedbackDb' = Get-ConnectionString 'CFS_Feedback'
       'Seed__SampleFeedbackCount' = Get-Setting 'SAMPLE_FEEDBACK_COUNT' '200' } },
-  @{ Name = 'Analytics.Api'; Project = 'src/Services/Analytics/Analytics.Api'; Port = $ports.Analytics; Env = @{
-      'ConnectionStrings__AnalyticsDb' = Get-ConnectionString 'CFS_Analytics' } },
-  @{ Name = 'ApiGateway'; Project = 'src/Gateway/ApiGateway'; Port = $ports.Gateway; Env = @{
-      'ReverseProxy__Clusters__identity__Destinations__d1__Address' = "http://localhost:$($ports.Identity)/"
-      'ReverseProxy__Clusters__feedback__Destinations__d1__Address' = "http://localhost:$($ports.Feedback)/"
-      'ReverseProxy__Clusters__analytics__Destinations__d1__Address' = "http://localhost:$($ports.Analytics)/"
-      'Cors__AllowedOrigins__0' = "http://localhost:$($ports.Web)" } }
+  @{ Name = 'Analytics.Api'; Dir = 'src/Services/Analytics/Analytics.Api'; Port = $ports.Analytics; Env = @{
+      'ConnectionStrings__AnalyticsDb' = Get-ConnectionString 'CFS_Analytics' } }
 )
 
 New-Item -ItemType Directory -Force logs | Out-Null
 $processes = @()
 foreach ($service in $services) {
-  # Child processes inherit the current environment, so set it right before each start.
+  # Child processes inherit this environment, so set it right before each start.
   foreach ($entry in @($common.GetEnumerator()) + @($service.Env.GetEnumerator())) { Set-Item -Path "Env:$($entry.Key)" -Value $entry.Value }
   $env:ASPNETCORE_URLS = "http://localhost:$($service.Port)"
   Write-Host "Starting $($service.Name) on port $($service.Port) (log: logs\$($service.Name).log)"
-  $processes += Start-Process dotnet -ArgumentList "run --no-build --no-launch-profile --project $($service.Project)" `
+  # Run the built program directly (not 'dotnet run') so stopping it stops the service itself.
+  $dll = Join-Path (Resolve-Path $service.Dir) "bin/Debug/net10.0/$($service.Name).dll"
+  $processes += Start-Process dotnet -ArgumentList "`"$dll`"" -WorkingDirectory $service.Dir `
     -RedirectStandardOutput "logs/$($service.Name).log" -RedirectStandardError "logs/$($service.Name).err.log" -PassThru -NoNewWindow
 }
+$processes.Id | Set-Content logs/pids.txt
 
-Write-Host ''
-Write-Host "  Web app      http://localhost:$($ports.Web)   (opens automatically when ready)"
-Write-Host "  API gateway  http://localhost:$($ports.Gateway)"
-Write-Host "  Swagger      http://localhost:$($ports.Identity)/swagger  http://localhost:$($ports.Feedback)/swagger  http://localhost:$($ports.Analytics)/swagger"
-Write-Host "  Seq logs     http://localhost:$($ports.Seq)"
-Write-Host '  Logins       manager@cfs.local / Manager@12345   customer@cfs.local / Customer@12345   admin@cfs.local / Admin@12345'
-Write-Host ''
+function Stop-Services {
+  foreach ($process in $processes) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+  Remove-Item logs/pids.txt -ErrorAction SilentlyContinue
+}
 
-$env:GATEWAY_PORT = $ports.Gateway
-Push-Location client/feedback-ui
 try {
-  if (-not (Test-Path node_modules)) { npm ci --no-audit --no-fund }
-  npx ng serve --port $ports.Web --open
+  # ---- Wait until every service is ready (database created, demo data loaded) -------------------
+  Write-Host 'Waiting for the services to be ready (the first start creates the databases and can take a minute)...'
+  $deadline = (Get-Date).AddMinutes(4)
+  foreach ($service in $services) {
+    while ($true) {
+      try {
+        if ((Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$($service.Port)/health/ready" -TimeoutSec 5).StatusCode -eq 200) { break }
+      } catch { }
+      if ((Get-Date) -gt $deadline) { throw "$($service.Name) did not become ready. See logs\$($service.Name).log for the reason." }
+      if ($processes | Where-Object { $_.HasExited }) { throw "A service stopped unexpectedly. See the files in the logs folder." }
+      Start-Sleep -Seconds 2
+    }
+    Write-Host "  $($service.Name) is ready"
+  }
+
+  Write-Host ''
+  Write-Host "  Website      http://localhost:$($ports.Web)   (opens automatically)"
+  Write-Host "  APIs         http://localhost:$($ports.Identity)/swagger  http://localhost:$($ports.Feedback)/swagger  http://localhost:$($ports.Analytics)/swagger"
+  Write-Host '  Logins       manager@cfs.local / Manager@12345   customer@cfs.local / Customer@12345   admin@cfs.local / Admin@12345'
+  Write-Host '  Stop         press Ctrl+C in this window'
+  Write-Host ''
+
+  # ---- Start the website (stays in the foreground) ----------------------------------------------
+  $env:IDENTITY_PORT = $ports.Identity; $env:FEEDBACK_PORT = $ports.Feedback; $env:ANALYTICS_PORT = $ports.Analytics
+  Push-Location client/feedback-ui
+  try {
+    if (-not (Test-Path node_modules)) { npm ci --no-audit --no-fund }
+    npx ng serve --port $ports.Web --open
+  }
+  finally { Pop-Location }
 }
 finally {
-  Pop-Location
-  Write-Host 'Stopping the .NET services...'
-  # /T stops the whole process tree ('dotnet run' starts the service as a child process).
-  foreach ($process in $processes) { taskkill /PID $process.Id /T /F 2>$null | Out-Null }
-  Write-Host 'Stopped. The Docker infrastructure is still running - use stop.bat to stop it.'
+  Write-Host 'Stopping the services...'
+  Stop-Services
+  Write-Host 'Stopped.'
 }

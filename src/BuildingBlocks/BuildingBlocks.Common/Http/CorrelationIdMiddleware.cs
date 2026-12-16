@@ -24,7 +24,7 @@ public sealed partial class CorrelationIdMiddleware
         var correlationId = ResolveCorrelationId(context);
         context.Items[ItemKey] = correlationId;
 
-        // Make sure downstream proxies (YARP) forward the id.
+        // Keep the id on the request so anything that forwards it downstream passes it on.
         context.Request.Headers[HeaderName] = correlationId;
         context.Response.OnStarting(() =>
         {

@@ -12,7 +12,7 @@ internal static class TestCache
     public static ICacheService Create() =>
         new DistributedCacheService(
             new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
-            Options.Create(new RedisOptions()),
+            Options.Create(new CacheOptions()),
             NullLogger<DistributedCacheService>.Instance);
 
     /// <summary>A cache that never caches (always invokes the factory).</summary>

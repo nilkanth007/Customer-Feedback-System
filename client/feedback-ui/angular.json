@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": false
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -84,7 +85,7 @@
           "defaultConfiguration": "development",
           "options": {
             "proxyConfig": "proxy.conf.mjs",
-            "port": 18200
+            "port": 18080
           }
         },
         "test": {

@@ -8,7 +8,7 @@ public sealed class DatabaseOptions
     /// <summary><c>SqlServer</c> (default) or <c>InMemory</c> (tests and quick demos only).</summary>
     public string Provider { get; set; } = "SqlServer";
 
-    /// <summary>Applies pending EF Core migrations at startup (development/docker). Use a deployment step in production.</summary>
+    /// <summary>Applies pending EF Core migrations at startup (local development). Use a deployment step in production.</summary>
     public bool ApplyMigrationsOnStartup { get; set; } = true;
 
     /// <summary>Seeds reference/demo data at startup.</summary>

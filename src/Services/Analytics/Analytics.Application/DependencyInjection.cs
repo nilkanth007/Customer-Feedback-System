@@ -20,7 +20,7 @@ public static class DependencyInjection
 
         services.AddIntegrationEventConsumer<FeedbackSubmittedEvent, FeedbackSubmittedConsumer>(EventRoutingKeys.FeedbackSubmitted);
         services.AddIntegrationEventConsumer<FeedbackRecategorizedEvent, FeedbackRecategorizedConsumer>(EventRoutingKeys.FeedbackRecategorized);
-        services.AddRabbitMqConsumer(configuration, QueueName);
+        services.AddQueueConsumer(configuration, QueueName);
         return services;
     }
 }

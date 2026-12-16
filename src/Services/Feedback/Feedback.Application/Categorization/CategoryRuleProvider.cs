@@ -8,7 +8,7 @@ public interface ICategoryRuleProvider
     Task<IReadOnlyList<KeywordRule>> GetRulesAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Loads keyword rules from the database and caches them in Redis.</summary>
+/// <summary>Loads keyword rules from the database and caches them in memory.</summary>
 public sealed class CachedCategoryRuleProvider : ICategoryRuleProvider
 {
     public const string CacheKey = "category-rules:v1";

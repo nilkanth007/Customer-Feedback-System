@@ -34,7 +34,7 @@ public interface ICategoryRuleRepository
 
 /// <summary>
 /// Transactional outbox: events are stored in the same database transaction as the business
-/// change and published to RabbitMQ afterwards, so no event is lost or published for a rolled-back change.
+/// change and published to the message queue afterwards, so no event is lost or published for a rolled-back change.
 /// </summary>
 public interface IIntegrationEventOutbox
 {

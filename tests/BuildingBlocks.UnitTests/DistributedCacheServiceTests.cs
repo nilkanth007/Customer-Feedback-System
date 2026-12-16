@@ -63,7 +63,7 @@ public class DistributedCacheServiceTests
         broken.Setup(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("redis down"));
         broken.Setup(c => c.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("redis down"));
-        var cache = new DistributedCacheService(broken.Object, Options.Create(new RedisOptions()), NullLogger<DistributedCacheService>.Instance);
+        var cache = new DistributedCacheService(broken.Object, Options.Create(new CacheOptions()), NullLogger<DistributedCacheService>.Instance);
 
         var value = await cache.GetOrCreateAsync("key", _ => Task.FromResult(42), region: "r");
         await cache.RemoveAsync("key");

@@ -12,7 +12,7 @@ public interface IFeedbackCategorizer
 }
 
 /// <summary>
-/// Weighted keyword matching against rules stored in the database (cached in Redis).
+/// Weighted keyword matching against rules stored in the database (cached in memory).
 /// Single words match whole tokens or, for keywords of 4+ letters, token prefixes
 /// (so "price" matches "prices"/"pricing"); multi-word keywords match as phrases.
 /// </summary>

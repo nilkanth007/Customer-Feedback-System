@@ -3,7 +3,7 @@ rem ============================================================================
 rem  Customer Feedback System - install prerequisites and project dependencies
 rem
 rem  Installs (with winget, only what is missing):
-rem    Git, .NET 10 SDK, Node.js LTS, Docker Desktop   (k6 optional)
+rem    Git, .NET 10 SDK, Node.js LTS, SQL Server Express   (k6 optional)
 rem  Then restores the .NET tools/packages and the Angular npm packages and
 rem  creates .env from .env.example.
 rem
@@ -28,7 +28,7 @@ echo  Checking prerequisites...
 call :ensure_tool git Git.Git "Git"
 call :ensure_dotnet
 call :ensure_node
-call :ensure_tool docker Docker.DockerDesktop "Docker Desktop"
+call :ensure_sqlserver
 
 echo.
 choice /c YN /n /m "  Also install k6 for load testing? [Y/N] "
@@ -37,7 +37,7 @@ call :ensure_tool k6 GrafanaLabs.k6 "k6"
 :after_k6
 
 rem Make freshly installed tools usable in this window without reopening it.
-set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%ProgramFiles%\dotnet;%ProgramFiles%\nodejs;%ProgramFiles%\Docker\Docker\resources\bin;%ProgramFiles%\k6"
+set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%ProgramFiles%\dotnet;%ProgramFiles%\nodejs;%ProgramFiles%\k6"
 
 if "%FAILED%"=="1" goto :install_failed
 
@@ -71,24 +71,13 @@ if errorlevel 1 (
 popd
 
 echo.
-echo  Checking Docker...
-docker info >nul 2>&1
-if errorlevel 1 (
-  echo   [!!] Docker is installed but not running.
-  echo        Start Docker Desktop and wait until it shows "Engine running".
-  echo        A first-time Docker Desktop install may ask you to sign out or restart Windows.
-) else (
-  echo   [ok] Docker is running
-)
-
-echo.
 echo  ==========================================
 echo   Setup complete. Next steps:
-echo     start.bat       - run everything in Docker, then open http://localhost:18080
-echo     start-dev.bat   - run services locally for development, http://localhost:18200
-echo     Ports can be changed in the .env file.
+echo     start.bat       - start the system and open http://localhost:18080
 echo     run-tests.bat   - run all tests
-echo     stop.bat        - stop the Docker containers
+echo     stop.bat        - stop the services if start.bat was closed without Ctrl+C
+echo     queue-status.bat - show what is waiting in the message queue
+echo     Ports and the SQL Server name can be changed in the .env file.
 echo  ==========================================
 echo.
 pause
@@ -107,6 +96,37 @@ echo   [..] Installing %~3
 winget install --id %2 --exact --silent --accept-package-agreements --accept-source-agreements
 if errorlevel 1 (
   echo   [!!] Could not install %~3 automatically. Please install it manually.
+  set "FAILED=1"
+  exit /b 1
+)
+set "INSTALLED=1"
+exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem  :ensure_sqlserver - any local SQL Server works: Express, Developer or LocalDB
+rem ---------------------------------------------------------------------------
+:ensure_sqlserver
+sc query "MSSQL$SQLEXPRESS" >nul 2>&1
+if not errorlevel 1 (
+  echo   [ok] SQL Server Express is installed
+  exit /b 0
+)
+sc query "MSSQLSERVER" >nul 2>&1
+if not errorlevel 1 (
+  echo   [ok] SQL Server is installed
+  exit /b 0
+)
+where sqllocaldb >nul 2>&1
+if not errorlevel 1 (
+  echo   [ok] SQL Server LocalDB is installed
+  exit /b 0
+)
+echo   [..] Installing SQL Server 2022 Express - free; Windows asks for administrator permission
+winget install --id Microsoft.SQLServer.2022.Express --exact --silent --accept-package-agreements --accept-source-agreements
+if errorlevel 1 (
+  echo   [!!] Could not install SQL Server Express automatically.
+  echo        Download "Express" from https://www.microsoft.com/sql-server/sql-server-downloads
+  echo        and choose the "Basic" installation.
   set "FAILED=1"
   exit /b 1
 )
@@ -168,7 +188,7 @@ rem ---------------------------------------------------------------------------
 :no_winget
 echo  winget, the Windows package manager, was not found.
 echo  Install "App Installer" from the Microsoft Store, then run this script again,
-echo  or install these manually: Git, .NET 10 SDK, Node.js LTS, Docker Desktop.
+echo  or install these manually: Git, .NET 10 SDK, Node.js LTS, SQL Server Express.
 echo.
 pause
 exit /b 1

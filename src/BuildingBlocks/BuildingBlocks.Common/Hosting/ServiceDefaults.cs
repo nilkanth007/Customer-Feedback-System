@@ -72,8 +72,8 @@ public static class ServiceDefaults
         services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
         services.AddHealthChecks();
         services.AddJwtAuthentication(builder.Configuration);
-        services.AddRedisCaching(builder.Configuration);
-        services.AddRabbitMqMessaging(builder.Configuration);
+        services.AddCaching(builder.Configuration);
+        services.AddMessaging(builder.Configuration);
         return builder;
     }
 
@@ -108,7 +108,7 @@ public static class ServiceDefaults
 
     public static WebApplication MapHealthEndpoints(this WebApplication app)
     {
-        // Liveness: the process is up. Readiness: dependencies (DB, Redis, RabbitMQ) are reachable.
+        // Liveness: the process is up. Readiness: dependencies (business database, message queue) are reachable.
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteHealthResponseAsync }).AllowAnonymous();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready"), ResponseWriter = WriteHealthResponseAsync }).AllowAnonymous();
         return app;

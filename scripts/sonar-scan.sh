@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs SonarQube analysis of the .NET solution against a local SonarQube
-#   docker compose --profile quality up -d sonarqube   (wait ~1 min, log in at http://localhost:18900, create a token)
-#   SONAR_TOKEN=<token> ./scripts/sonar-scan.sh
+# Runs SonarQube analysis of the .NET solution against a SonarQube server (or SonarCloud).
+#   Get a token in SonarQube (My Account > Security), then:
+#   SONAR_TOKEN=<token> SONAR_HOST_URL=http://your-sonarqube:9000 ./scripts/sonar-scan.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${SONAR_TOKEN:?Set SONAR_TOKEN (create one in SonarQube: My Account > Security)}"
-SONAR_HOST_URL="${SONAR_HOST_URL:-http://localhost:18900}"
+SONAR_HOST_URL="${SONAR_HOST_URL:-http://localhost:9000}"
 
 dotnet tool restore
 dotnet tool update --global dotnet-sonarscanner >/dev/null 2>&1 || dotnet tool install --global dotnet-sonarscanner

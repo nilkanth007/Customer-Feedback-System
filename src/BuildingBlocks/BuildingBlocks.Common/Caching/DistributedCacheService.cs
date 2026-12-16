@@ -7,7 +7,7 @@ namespace BuildingBlocks.Common.Caching;
 
 /// <summary>
 /// <see cref="ICacheService"/> implementation on top of <see cref="IDistributedCache"/>
-/// (StackExchange.Redis in normal operation). Values are stored as JSON.
+/// (an in-memory cache by default). Values are stored as JSON.
 /// </summary>
 public sealed class DistributedCacheService : ICacheService
 {
@@ -15,9 +15,9 @@ public sealed class DistributedCacheService : ICacheService
 
     private readonly IDistributedCache _cache;
     private readonly ILogger<DistributedCacheService> _logger;
-    private readonly RedisOptions _options;
+    private readonly CacheOptions _options;
 
-    public DistributedCacheService(IDistributedCache cache, IOptions<RedisOptions> options, ILogger<DistributedCacheService> logger)
+    public DistributedCacheService(IDistributedCache cache, IOptions<CacheOptions> options, ILogger<DistributedCacheService> logger)
     {
         _cache = cache;
         _logger = logger;

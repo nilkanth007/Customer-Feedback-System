@@ -51,7 +51,7 @@ export class FeedbackApi {
 export class LookupApi {
   private readonly http = inject(HttpClient);
 
-  /** Reference data is cached for the lifetime of the app (server-side it is also cached in Redis). */
+  /** Reference data is cached for the lifetime of the app (the services cache it too). */
   readonly stores$: Observable<Store[]> = this.http.get<Store[]>(`${environment.apiBaseUrl}/api/stores`).pipe(shareReplay({ bufferSize: 1, refCount: false }));
   readonly lookups$: Observable<Lookups> = this.http.get<Lookups>(`${environment.apiBaseUrl}/api/lookups`).pipe(shareReplay({ bufferSize: 1, refCount: false }));
 }

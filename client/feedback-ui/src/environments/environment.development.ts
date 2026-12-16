@@ -1,4 +1,4 @@
-/** Development configuration. `ng serve` proxies /api to the gateway (see proxy.conf.json). */
+/** Development configuration. `ng serve` forwards each /api call to the right microservice (see proxy.conf.mjs). */
 export const environment = {
   production: false,
   apiBaseUrl: '',

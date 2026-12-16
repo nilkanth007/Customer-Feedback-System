@@ -15,7 +15,7 @@ public sealed class StoresController : ControllerBase
 
     public StoresController(IStoreService storeService) => _storeService = storeService;
 
-    /// <summary>Active stores (cached in Redis).</summary>
+    /// <summary>Active stores (cached in memory).</summary>
     [HttpGet("stores")]
     [Authorize]
     [ProducesResponseType<IReadOnlyList<StoreDto>>(StatusCodes.Status200OK)]

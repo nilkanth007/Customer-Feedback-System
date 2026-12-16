@@ -25,7 +25,7 @@ public static class AnalyticsCache
     public const string Region = "analytics";
 }
 
-/// <summary>Read side of the reporting service. Every result is cached in Redis (cache-aside).</summary>
+/// <summary>Read side of the reporting service. Every result is cached in memory (cache-aside).</summary>
 public sealed class AnalyticsQueryService : IAnalyticsQueryService
 {
     public const int DefaultPeriodDays = 30;

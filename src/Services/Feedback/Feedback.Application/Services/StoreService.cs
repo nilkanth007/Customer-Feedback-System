@@ -12,7 +12,7 @@ public interface IStoreService
     LookupsDto GetLookups();
 }
 
-/// <summary>Store reference data (cached in Redis) and enum lookups for the UI.</summary>
+/// <summary>Store reference data (cached in memory) and enum lookups for the UI.</summary>
 public sealed class StoreService : IStoreService
 {
     public const string ActiveStoresCacheKey = "stores:active:v1";

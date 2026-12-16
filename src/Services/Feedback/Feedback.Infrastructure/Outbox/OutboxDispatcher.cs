@@ -113,7 +113,7 @@ public sealed class OutboxDispatcher
 }
 
 /// <summary>
-/// Background worker that polls the outbox and publishes messages to RabbitMQ. After a failed
+/// Background worker that polls the outbox and publishes messages to the message queue. After a failed
 /// cycle it waits progressively longer (exponential back-off, capped) before trying again.
 /// </summary>
 public sealed class OutboxProcessorService : BackgroundService

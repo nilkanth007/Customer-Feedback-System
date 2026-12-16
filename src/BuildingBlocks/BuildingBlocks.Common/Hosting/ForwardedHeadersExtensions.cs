@@ -6,12 +6,12 @@ namespace BuildingBlocks.Common.Hosting;
 
 public static class ForwardedHeadersExtensions
 {
-    // Proxies inside the deployment (nginx, the gateway, Docker networks) use private or loopback addresses.
+    // Proxies in front of the services (the Angular dev server locally, a reverse proxy on a server) use private or loopback addresses.
     private static readonly string[] TrustedNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "::1/128"];
 
     /// <summary>
     /// Restores the real client IP from <c>X-Forwarded-For</c> when the request comes through a trusted proxy
-    /// (nginx in front of the gateway, the gateway in front of the services). Without this, every request appears
+    /// (the Angular dev server or a reverse proxy in front of the services). Without this, every request appears
     /// to come from the proxy and per-client rate limits would be shared by all users.
     /// Only the nearest hop is trusted (ForwardLimit = 1), so a client cannot spoof its address through the header.
     /// </summary>

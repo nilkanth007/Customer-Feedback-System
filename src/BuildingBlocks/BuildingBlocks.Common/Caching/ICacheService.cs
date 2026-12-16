@@ -1,7 +1,7 @@
 namespace BuildingBlocks.Common.Caching;
 
 /// <summary>
-/// Cache-aside abstraction over the distributed cache (Redis).
+/// Cache-aside abstraction over the cache.
 /// Cache failures never break a request: the value is loaded from the source instead.
 /// </summary>
 public interface ICacheService
