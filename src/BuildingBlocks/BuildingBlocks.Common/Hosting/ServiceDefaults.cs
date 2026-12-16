@@ -41,6 +41,7 @@ public static class ServiceDefaults
 
         var services = builder.Services;
         services.AddSingleton(TimeProvider.System);
+        services.AddTrustedProxyForwarding();
         services.AddSingleton<IInputSanitizer, HtmlInputSanitizer>();
 
         services.AddProblemDetails(options =>
@@ -78,11 +79,14 @@ public static class ServiceDefaults
 
     public static WebApplication UseServiceDefaults(this WebApplication app, Action<WebApplication>? configurePipeline = null)
     {
+        app.UseForwardedHeaders();
+        app.UseMiddleware<CorrelationIdMiddleware>();
+        // Request logging sits outside the exception handler so it records the final status code
+        // (e.g. 401 for a wrong password) instead of the raw exception as a 500.
+        app.UseStructuredRequestLogging();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
-        app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseMiddleware<SecurityHeadersMiddleware>();
-        app.UseStructuredRequestLogging();
 
         if (app.Environment.IsDevelopment())
         {

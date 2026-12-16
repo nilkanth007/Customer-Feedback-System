@@ -17,6 +17,7 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddTrustedProxyForwarding();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ProblemDetailsFactoryHelper.Enrich(context.ProblemDetails, context.HttpContext));
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -28,15 +29,16 @@ builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSecti
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseStructuredRequestLogging();
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
 
-app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
-app.UseStructuredRequestLogging();
 app.UseCors(GatewayExtensions.SpaCorsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication();
