@@ -7,12 +7,13 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 | Layer | Technology |
 |---|---|
 | Backend | .NET 10 (LTS), C#, ASP.NET Core, Entity Framework Core 10, FluentValidation, Serilog |
-| Messaging | RabbitMQ (topic exchange, transactional outbox, dead-letter queue) |
-| Caching | Redis (cache-aside, region invalidation) |
-| Database | Microsoft SQL Server 2022 (one database per service) |
-| Gateway | YARP reverse proxy (JWT check, rate limiting, CORS) |
+| Database | Microsoft SQL Server (Express, Developer or LocalDB): one database per service |
+| Messaging | A message queue stored in SQL Server (transactional outbox, retries, dead-lettering) |
+| Caching | In-memory cache (cache-aside, region invalidation) |
 | Frontend | Angular 22, Angular Material, Chart.js |
 | Quality | xUnit, Moq, Vitest, coverlet, SonarAnalyzer + SonarQube, k6 |
+
+**What you need on your PC:** .NET 10 SDK, Node.js and SQL Server Express. `install-tools.bat` installs all three. There is no Docker, Redis, RabbitMQ or API gateway to install or run.
 
 > **Documents (Word, in `docs/`):**
 > * [Run Guide](docs/Run-Guide.docx) - install, start, use, test and troubleshoot, step by step with screenshots
@@ -43,27 +44,26 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 
 ```mermaid
 flowchart LR
-    UI["Angular SPA<br/>(nginx :18080 / ng serve :18200)"] -->|HTTPS + JWT| GW["API Gateway (YARP)<br/>:18100<br/>JWT · rate limit · CORS"]
-    GW -->|REST| ID["Identity API<br/>register · login · refresh · roles"]
-    GW -->|REST| FB["Feedback API<br/>submit · list · categorize"]
-    GW -->|REST| AN["Analytics API<br/>KPIs · trends · breakdowns"]
-    ID --- IDDB[("SQL Server<br/>CFS_Identity")]
-    FB --- FBDB[("SQL Server<br/>CFS_Feedback<br/>+ outbox")]
-    AN --- ANDB[("SQL Server<br/>CFS_Analytics<br/>(pre-aggregated)")]
-    FB -->|"publish feedback.*<br/>(outbox)"| MQ{{"RabbitMQ<br/>cfs.events"}}
-    MQ -->|"consume<br/>(idempotent)"| AN
-    ID -.-> R[("Redis")]
-    FB -.->|stores, keyword rules| R
-    AN -.->|dashboard results| R
-    ID & FB & AN & GW -.->|structured logs| SEQ["Seq"]
+    UI["Angular website<br/>localhost:18080"] -->|"/api/auth, /api/users"| ID["Identity API :18101<br/>register · login · refresh · roles"]
+    UI -->|"/api/feedback, /api/stores"| FB["Feedback API :18102<br/>submit · list · categorize"]
+    UI -->|"/api/analytics"| AN["Analytics API :18103<br/>KPIs · trends · breakdowns"]
+    ID --- IDDB[("CFS_Identity")]
+    FB --- FBDB[("CFS_Feedback<br/>+ outbox")]
+    AN --- ANDB[("CFS_Analytics<br/>(pre-aggregated)")]
+    FB -->|"publish feedback.*<br/>(from the outbox)"| MQ[("CFS_Messaging<br/>message queue")]
+    MQ -->|"receive<br/>(idempotent)"| AN
 ```
 
+All four databases live in one SQL Server instance on your PC. Each service keeps a small in-memory cache and writes structured logs to the console and to `logs/` files.
+
 * **Independent, loosely coupled services.** Each service owns its database and can be deployed on its own. Services never read each other's tables.
-* **Synchronous REST** from the SPA through the gateway; **asynchronous messaging** between services:
+* **Synchronous REST** from the website to each service. The Angular dev server forwards each `/api/...` path to the service that owns it (`client/feedback-ui/proxy.conf.mjs`), so the browser only ever talks to one address. Every service checks the JWT itself.
+* **Asynchronous messaging** between services, through a queue stored in SQL Server (`CFS_Messaging`):
   1. When feedback is submitted, the Feedback service writes the entry **and** a `FeedbackSubmittedEvent` to its outbox table **in one transaction**.
-  2. A background dispatcher publishes outbox rows to RabbitMQ with publisher confirms. Messages are published as *mandatory*, so if no consumer queue exists yet (for example Analytics has not started) the broker returns them and the outbox retries with exponential back-off instead of the event being dropped.
-  3. The Analytics service consumes the events in order from a durable queue. A `ProcessedEvents` table makes handling idempotent; failures are retried with back-off and then dead-lettered to `analytics.feedback-events.dlq`.
-  4. The consumer updates small **pre-aggregated tables** (per store per day, per category per day), so dashboard queries never scan raw feedback. It then invalidates the Redis cache region.
+  2. A background dispatcher copies outbox rows into the queue table `messaging.Messages`, one row per subscribed queue (like RabbitMQ bindings). If nobody has subscribed yet (for example Analytics has never started), the publish fails and the outbox retries with exponential back-off, so the event is never dropped.
+  3. The Analytics service polls its queue every second. It leases one message at a time (`UPDLOCK, READPAST`), so two copies of the service never process the same message. A `ProcessedEvents` table makes handling idempotent. A failed message is retried with growing delays and, after 5 attempts, kept as *dead-lettered* for a person to inspect.
+  4. The consumer updates small **pre-aggregated tables** (per store per day, per category per day), so dashboard queries never scan raw feedback. It then invalidates the dashboard cache.
+* If Analytics is stopped, new events simply wait in the queue and are delivered when it starts again.
 * Manager re-categorization publishes `FeedbackRecategorizedEvent`, which moves counts between category aggregates.
 
 Each service follows **Clean Architecture**: `Domain` (entities, invariants) → `Application` (use cases, DTOs, validators, ports) → `Infrastructure` (EF Core, repositories, messaging adapters) → `Api` (controllers, composition root). Cross-cutting concerns live once in `src/BuildingBlocks`.
@@ -72,73 +72,42 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 
 ## Run it locally
 
-### Windows quick start (double-click)
+### Windows (double-click)
 
 | File | What it does |
 |---|---|
-| `install-tools.bat` | Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, Docker Desktop and, optionally, k6. Then restores the .NET tools and packages, installs the Angular packages and creates `.env`. Run it again after a first-time install if it asks you to reopen the window. |
-| `start.bat` | Starts everything in Docker, waits until it is ready and opens http://localhost:18080. Add `--rebuild` to force fresh images. |
-| `start-dev.bat` | Development mode: infrastructure in Docker, the .NET services and the Angular dev server on your machine, opening http://localhost:18200. Ctrl+C stops the services. |
-| `stop.bat` | Stops the Docker containers and keeps the data. `stop.bat --clean` also deletes the databases, queues and logs. |
-| `run-tests.bat` | Runs all .NET and Angular tests with coverage; the backend report is in `coverage\index.html`. |
+| `install-tools.bat` | Run once. Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, **SQL Server 2022 Express** and, optionally, k6. Then restores the .NET packages, installs the Angular packages and creates `.env`. If it asks you to reopen the window, run it again. |
+| `start.bat` | Builds the solution, finds your SQL Server, starts the three services, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** |
+| `stop.bat` | Only needed if the `start.bat` window was closed without Ctrl+C: stops any services still running. `stop.bat --reset` also deletes the four databases, so the next start begins with fresh demo data. |
+| `queue-status.bat` | Shows what is waiting in the message queue (normally nothing) and any dead-lettered messages. Handy for the resilience demo. |
+| `run-tests.bat` | Runs all .NET and Angular tests with coverage. The backend report is in `coverage\index.html`. |
 
-**Ports.** Every port on your computer is set in `.env` and they are deliberately non-default, so they don't clash with a local SQL Server, Redis, RabbitMQ, IIS or Angular install:
+**SQL Server.** `start.bat` finds SQL Server Express (`localhost\SQLEXPRESS`), a default instance (`localhost`) or LocalDB on its own and signs in with your Windows account. To use another server, set `SQL_SERVER` (and `SQL_USER` / `SQL_PASSWORD` for a SQL login) in `.env`. The databases `CFS_Identity`, `CFS_Feedback`, `CFS_Analytics` and `CFS_Messaging` are created automatically.
+
+**Ports.** They are set in `.env` and deliberately non-default, so they don't clash with IIS or another Angular app:
 
 | Setting in `.env` | Default | Used for |
 |---|---|---|
-| `WEB_PORT` | 18080 | Web app in Docker (`start.bat`) |
-| `DEV_WEB_PORT` | 18200 | Web app in development mode (`start-dev.bat`) |
-| `GATEWAY_PORT` | 18100 | API gateway |
-| `IDENTITY_PORT`, `FEEDBACK_PORT`, `ANALYTICS_PORT` | 18101, 18102, 18103 | Services in development mode |
-| `SQL_PORT` | 18433 | SQL Server |
-| `REDIS_PORT` | 18379 | Redis |
-| `RABBITMQ_PORT`, `RABBITMQ_UI_PORT` | 18672, 18673 | RabbitMQ and its management page |
-| `SEQ_PORT` | 18341 | Seq log viewer |
-| `SONAR_PORT` | 18900 | SonarQube (optional) |
+| `WEB_PORT` | 18080 | The website: open this one |
+| `IDENTITY_PORT` | 18101 | Identity service (Swagger at `/swagger`) |
+| `FEEDBACK_PORT` | 18102 | Feedback service |
+| `ANALYTICS_PORT` | 18103 | Analytics service |
 
-If a port is taken, change it in `.env` and run the script again. Inside Docker the containers still talk to each other on their standard ports.
+If a port is taken, `start.bat` says which one; change it in `.env` and start again.
 
-Docker Desktop must be running ("Engine running") before `start.bat` or `start-dev.bat`. A first-time Docker Desktop install may ask you to sign out or restart Windows.
+**Logs.** Each service writes to `logs\<Service>.log` (readable lines) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
 
-The options below do the same steps by hand, and also work on macOS and Linux.
+### macOS / Linux
 
-**Prerequisites:** Docker Desktop. For option B you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 24 LTS or 22.22+](https://nodejs.org).
-
-### Option A: everything in Docker (one command)
+Install the .NET 10 SDK and Node.js, make a SQL Server reachable (for example Azure SQL Edge or a SQL Server on another machine), set `SQL_SERVER`, `SQL_USER` and `SQL_PASSWORD` in `.env`, then:
 
 ```bash
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-docker compose up --build
+./scripts/run-local.sh
 ```
 
-| What | URL |
-|---|---|
-| Web app | http://localhost:18080 |
-| API gateway | http://localhost:18100 |
-| Seq (logs) | http://localhost:18341 |
-| RabbitMQ management | http://localhost:18673 (user/password from `.env`) |
+### By hand
 
-The first start takes a few minutes: it builds the images, waits for SQL Server, applies EF Core migrations, and seeds stores, keyword rules, two staff accounts and 200 demo feedback entries.
-
-### Option B: services on your machine, infrastructure in Docker (best for development)
-
-```bash
-./scripts/run-local.sh        # Windows: ./scripts/run-local.ps1
-```
-
-This starts SQL Server, Redis, RabbitMQ and Seq in Docker, then runs the four .NET hosts with `dotnet run` and the Angular dev server (`ng serve`, which proxies `/api` to the gateway).
-
-| What | URL |
-|---|---|
-| Web app | http://localhost:18200 |
-| Gateway | http://localhost:18100 |
-| Swagger UI | http://localhost:18101/swagger (identity), http://localhost:18102/swagger (feedback), http://localhost:18103/swagger (analytics) |
-
-You can also start the pieces by hand: `docker compose up -d sqlserver redis rabbitmq seq`, then `dotnet run --project src/Services/Identity/Identity.Api` (and the Feedback API, Analytics API and `src/Gateway/ApiGateway`), then `npm start` in `client/feedback-ui`.
-
-### Option C: no Docker at all
-
-Use SQL Server LocalDB/Express plus a local Redis and RabbitMQ, and point the `ConnectionStrings`, `Redis` and `RabbitMq` sections of `appsettings.Development.json` (or user-secrets) at them. `Redis:Enabled=false` falls back to an in-memory cache. `RabbitMq:Enabled=false` turns messaging off, so the dashboard will not update.
+Each service can also be started on its own with `dotnet run --project src/Services/Identity/Identity.Api` (and the Feedback and Analytics APIs), then `npm start` in `client/feedback-ui`. The default connection strings in each `appsettings.Development.json` point to `localhost\SQLEXPRESS`.
 
 ---
 
@@ -150,13 +119,13 @@ Use SQL Server LocalDB/Express plus a local Redis and RabbitMQ, and point the `C
 | Store manager | `manager@cfs.local` / `Manager@12345` | Dashboard, all feedback, re-categorize |
 | Admin | `admin@cfs.local` / `Admin@12345` | Everything managers can do, plus user/role management through the API |
 
-Self-registration always creates a **Customer**. Staff roles are granted by an admin (`PUT /api/users/{id}/role`). In Docker, the staff accounts come from `.env`; change those passwords.
+Self-registration always creates a **Customer**. Staff roles are granted by an admin (`PUT /api/users/{id}/role`). The staff passwords come from `.env`; change them before sharing the environment.
 
 ---
 
 ## API overview
 
-All endpoints go through the gateway (`http://localhost:18100`). Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
+The website calls these through its own address (`http://localhost:18080/api/...`); each service also answers directly on its port and shows its endpoints at `/swagger`. Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
 
 | Method & path | Who | Purpose |
 |---|---|---|
@@ -174,26 +143,26 @@ All endpoints go through the gateway (`http://localhost:18100`). Errors use RFC 
 | `GET /api/stores`, `GET /api/lookups` | signed in / anonymous | Reference data |
 | `GET /api/analytics/dashboard?from&to&storeId&granularity` | Manager, Admin | Everything for the landing page in one call |
 | `GET /api/analytics/summary`, `/trends`, `/categories`, `/stores`, `/recent-negative` | Manager, Admin | Individual reports |
-| `GET /health/live`, `GET /health/ready` | anonymous | Liveness / readiness (DB, Redis, RabbitMQ, downstreams) |
+| `GET /health/live`, `GET /health/ready` | anonymous | Liveness / readiness (database and message queue) |
 
 ---
 
 ## How each technical requirement is met
 
 ### Microservices
-Three services plus a gateway, with a database per service. Synchronous REST goes through YARP. Asynchronous events go over RabbitMQ using a **transactional outbox**, **ordered single-queue consumption**, **idempotent consumers**, in-process retry and a **dead-letter queue**. See `src/BuildingBlocks/BuildingBlocks.Common/Messaging`, `src/Services/Feedback/Feedback.Infrastructure/Outbox` and `src/Services/Analytics/Analytics.Application/Consumers`.
+Three services, each with its own database. Synchronous REST between the website and each service. Asynchronous events go through a message queue stored in SQL Server, using a **transactional outbox**, **leased, ordered consumption** (`UPDLOCK, READPAST`), **idempotent consumers**, retries with back-off and **dead-lettering**. The queue sits behind an `IEventBus` interface, so it can be swapped for RabbitMQ or Azure Service Bus later without touching the services. See `src/BuildingBlocks/BuildingBlocks.Common/Messaging`, `src/Services/Feedback/Feedback.Infrastructure/Outbox` and `src/Services/Analytics/Analytics.Application/Consumers`.
 
 ### Logging
 * **Serilog** structured logging, configured per environment from `appsettings*.json`:
-  * Production: compact JSON to stdout (Seq is added in Docker).
-  * Development: readable console output, rolling JSON files and Seq.
+  * Production: compact JSON to stdout, ready for any log collector.
+  * Development: readable console output plus rolling JSON files (`logs/*.json`).
 * Every entry is enriched with `Service`, `CorrelationId`, `UserId`, `MachineName`, `EnvironmentName` and exception details.
-* `CorrelationIdMiddleware` accepts or creates an `X-Correlation-ID`. The gateway forwards it and the outbox carries it into RabbitMQ messages, so a request can be followed across services. The Angular client sends one with every call.
+* `CorrelationIdMiddleware` accepts or creates an `X-Correlation-ID`. The outbox carries it into queue messages, so a request can be followed from Feedback into Analytics. The Angular client sends one with every call.
 * Log levels:
 
   | Level | Used for |
   |---|---|
-  | Debug | Cache hits and misses, SQL in Development |
+  | Debug | Cache hits and misses, message processing details |
   | Information | Business events and request summaries |
   | Warning | Validation failures, failed logins, lockouts, retries |
   | Error | Unhandled exceptions, dead-lettered messages |
@@ -208,11 +177,11 @@ Three services plus a gateway, with a database per service. Synchronous REST goe
   * Unique indexes for email hash, refresh token hash, store code and aggregate keys.
 * **Queries**: `AsNoTracking` reads, projections straight to DTOs (no `SELECT *`, no N+1), `GROUP BY` in SQL for category totals, server-side paging with capped page sizes.
 * **Pre-aggregation**: reporting tables are updated incrementally by events, so dashboard cost does not grow with the amount of feedback.
-* **Redis**:
+* **Caching** (in memory, behind `ICacheService`):
   * Dashboard results, the store list and keyword rules use a cache-aside pattern.
   * A *region version* key lets one event invalidate every cached report.
-  * If Redis is down, requests fall back to the database instead of failing.
-* **Load test**: k6 with p95 thresholds. Results are in [tests/load/README.md](tests/load/README.md) (p95 17 ms, 0 errors at 20 concurrent customers + 5 managers on a single 4-vCPU development machine).
+  * A shared cache (Redis or SQL Server) can be plugged in later by changing one line in `CachingExtensions`.
+* **Load test**: k6 with p95 thresholds. Results are in [tests/load/README.md](tests/load/README.md) (p95 20 ms, 0 errors at 20 concurrent customers + 5 managers on a single 4-vCPU development machine).
 
 ### Data validation and sanitization
 * **Server**: FluentValidation validators for every request DTO, run automatically by a global action filter. They cover lengths, ranges, enums, email format, the strong-password policy, date windows, filter consistency and a "comment required for ratings ≤ 2" rule. Domain entities also guard their own invariants (422 on violation). `[JsonRequired]` prevents under-posting of value types.
@@ -237,21 +206,18 @@ Three services plus a gateway, with a database per service. Synchronous REST goe
 * Angular's error interceptor turns responses into `ApiError` and shows a notification (with the correlation reference) for network, 5xx, 403 and 429 errors.
 
 ### Unit testing
-* **Backend**: 265 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
-  * **96.5% line and 85.5% branch coverage** (generated EF migrations and composition roots excluded).
-  * RabbitMQ publish/consume/retry/DLQ tests run against a real broker when `CFS_TEST_RABBITMQ` is set (CI sets it).
+* **Backend**: 273 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
+  * **96.5% line and 85.9% branch coverage** (generated EF migrations and composition roots excluded).
+  * Message-queue tests (publish, fan-out, retry, dead-letter, health) run against a real SQL Server when `CFS_TEST_SQLSERVER` is set. `run-tests.bat` sets it when it finds SQL Server Express or LocalDB, and CI sets it.
 * **Frontend**: 29 Vitest tests covering the auth service, interceptors (token refresh), guards, validators, the star-rating control, the feedback form and KPI logic.
 
 ### Security
 * **JWT** (HS256) access tokens valid for 15 minutes, with rotating refresh tokens. Only SHA-256 hashes of refresh tokens are stored, and reuse detection revokes every session for that user.
-* **Role-based access control** with roles Customer, StoreManager and Admin, enforced by named policies in every service, at the gateway (authenticated routes) and by Angular route guards.
+* **Role-based access control** with roles Customer, StoreManager and Admin, enforced by named policies in every service and by Angular route guards.
 * **Passwords**: PBKDF2 hashing (ASP.NET Core Identity hasher). Accounts lock for 15 minutes after 5 failed logins. Unknown emails take the same time as known ones, so response timing doesn't reveal which emails exist.
-* **Rate limiting**:
-  * Gateway: a global per-IP limit, plus a strict limit on `/api/auth`.
-  * Identity service: its own limit as a second layer.
+* **Rate limiting**: register, login and refresh allow 10 calls per minute per client IP, against password guessing.
 * **Personal data encrypted at rest**: email and full name are encrypted with ASP.NET Core Data Protection (AES-256 + HMAC), with the key ring stored in the database. Lookups use a keyed HMAC-SHA256 email hash.
-* **Headers and CORS**: security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) on the APIs and nginx, a CORS allow-list and no `Server` header.
-* **Containers**: services run as a non-root user and infrastructure ports are bound to `127.0.0.1`.
+* **Headers**: security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) on every API response and no `Server` header. The website and the APIs share one origin, so no CORS opening is needed.
 
 ### Code quality
 * **Build settings**: `TreatWarningsAsErrors`, nullable reference types, `AnalysisLevel=latest-recommended`, **SonarAnalyzer.CSharp** in every production project, and a shared `.editorconfig` with naming and style rules. Central package management (`Directory.Packages.props`) also pins vulnerable transitive packages.
@@ -263,15 +229,15 @@ Three services plus a gateway, with a database per service. Synchronous REST goe
   | Repository + Unit of Work | Persistence |
   | Strategy | `IFeedbackCategorizer`, `ISentimentAnalyzer` |
   | Transactional Outbox | Feedback → Analytics events |
-  | Cache-aside | Redis caching |
+  | Cache-aside | Caching |
   | Options pattern with startup validation | Configuration |
   | Factory methods enforcing invariants | Domain entities |
   | Decorator-style cross-cutting filters | Validation, exception handling |
 
 ### Configuration
-* Layering: `appsettings.json` → `appsettings.{Environment}.json` → user-secrets → **environment variables** (`.env` / docker-compose). Sections are bound to strongly typed options classes; the security- and connectivity-related ones (JWT, encryption, Redis, RabbitMQ, outbox, account lockout) are validated with `ValidateOnStart`, so a misconfigured service fails fast.
-* Database-stored configuration: **keyword categorization rules** live in the `CategoryKeywordRules` table (cached in Redis), so categorization can be tuned without a redeploy.
-* Angular uses `environment.ts` / `environment.development.ts` and `proxy.conf.json`.
+* Layering: `appsettings.json` → `appsettings.{Environment}.json` → user-secrets → **environment variables** (`start.bat` sets them from `.env`). Sections are bound to strongly typed options classes; the security- and connectivity-related ones (JWT, encryption, messaging, outbox, account lockout) are validated with `ValidateOnStart`, so a misconfigured service fails fast.
+* Database-stored configuration: **keyword categorization rules** live in the `CategoryKeywordRules` table (cached in memory), so categorization can be tuned without a redeploy.
+* Angular uses `environment.ts` / `environment.development.ts` and `proxy.conf.mjs` (which service answers which `/api` path; ports from `.env`).
 * **Encrypted values**: see the next section.
 
 ---
@@ -296,9 +262,8 @@ Tampered values or a wrong key stop the service at startup. Other options:
 
 **Production checklist**
 * Generate new `JWT_SIGNING_KEY` and `EMAIL_HASH_KEY` values. Never reuse the dev ones, and never change `EMAIL_HASH_KEY` once users exist.
-* Use a SQL login with least privilege instead of `sa`.
-* Enable TLS between services and on the broker.
-* Set a Redis password.
+* Use a SQL login with least privilege for each service.
+* Serve everything over HTTPS.
 * Protect the Data Protection key ring with a certificate or a cloud KMS.
 
 ---
@@ -308,16 +273,16 @@ Tampered values or a wrong key stop the service at startup. Other options:
 ```bash
 dotnet test CustomerFeedbackSystem.sln                  # all backend tests
 ./scripts/test-with-coverage.sh                          # + HTML coverage report in ./coverage
-CFS_TEST_RABBITMQ=localhost:18672:cfs:Dev_Rabbit!2026 dotnet test   # include real-broker tests
+CFS_TEST_SQLSERVER="Server=localhost\\SQLEXPRESS;Trusted_Connection=True;TrustServerCertificate=True" dotnet test   # include message-queue tests
 
 cd client/feedback-ui && npm run test:ci                 # Angular unit tests + coverage
 
-k6 run tests/load/load-test.js                           # load test (see tests/load/README.md)
+k6 run tests/load/load-test.js                           # load test against the running services (see tests/load/README.md)
 ```
 
 | Test project | Scope |
 |---|---|
-| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, Redis cache service, exception mapping, middleware, validation filter, RabbitMQ (real broker) |
+| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, cache service, exception mapping, middleware, validation filter, SQL Server message queue (real database) |
 | `Identity.UnitTests` | Auth flows (lockout, refresh rotation, reuse detection), user admin, validators, JWT, hashing, field encryption, repositories, seeding |
 | `Feedback.UnitTests` | Categorizer, sentiment analyzer, domain rules, service logic, outbox dispatcher, repository filters, seeding, validators |
 | `Analytics.UnitTests` | KPI math, trend bucketing, consumers (idempotency, re-categorization), query service + cache invalidation |
@@ -328,16 +293,14 @@ k6 run tests/load/load-test.js                           # load test (see tests/
 ## Code quality and SonarQube
 
 * Analyzers run on every build, and warnings fail the build.
-* Local SonarQube:
+* SonarQube or SonarCloud:
   ```bash
-  docker compose --profile quality up -d sonarqube        # http://localhost:18900 (admin/admin on first login)
-  SONAR_TOKEN=<token> ./scripts/sonar-scan.sh             # analysis + coverage upload
+  SONAR_TOKEN=<token> SONAR_HOST_URL=http://your-sonarqube:9000 ./scripts/sonar-scan.sh   # analysis + coverage upload
   ```
 * CI (`.github/workflows/ci.yml`):
-  1. Builds and tests the backend with coverage and enforces an **80% line-coverage gate**.
+  1. Builds and tests the backend with coverage (including the message-queue tests against a temporary SQL Server) and enforces an **80% line-coverage gate**.
   2. Runs the Angular tests and production build.
-  3. Builds all Docker images.
-  4. Runs SonarQube/SonarCloud analysis when a `SONAR_TOKEN` secret is configured.
+  3. Runs SonarQube/SonarCloud analysis when a `SONAR_TOKEN` secret is configured.
 
 ---
 
@@ -347,28 +310,32 @@ k6 run tests/load/load-test.js                           # load test (see tests/
 ├── src
 │   ├── BuildingBlocks
 │   │   ├── BuildingBlocks.Domain        Entity base, DomainException
-│   │   ├── BuildingBlocks.Contracts     Integration events shared over RabbitMQ
-│   │   └── BuildingBlocks.Common        Logging, errors, JWT/RBAC, Redis cache, RabbitMQ, validation, sanitization, config encryption
-│   ├── Gateway/ApiGateway               YARP reverse proxy
+│   │   ├── BuildingBlocks.Contracts     Integration events shared through the message queue
+│   │   └── BuildingBlocks.Common        Logging, errors, JWT/RBAC, cache, SQL Server message queue, validation, sanitization, config encryption
 │   └── Services
 │       ├── Identity/{Domain,Application,Infrastructure,Api}
 │       ├── Feedback/{Domain,Application,Infrastructure,Api}
 │       └── Analytics/{Domain,Application,Infrastructure,Api}
-├── client/feedback-ui                   Angular 22 SPA (+ nginx Dockerfile)
+├── client/feedback-ui                   Angular 22 website
 ├── tests                                xUnit unit + integration tests, k6 load test
 ├── tools/ConfigEncryptor                CLI for ENC(...) configuration values
-├── deploy/docker/service.Dockerfile     Shared multi-stage image for the .NET hosts
-├── scripts                              run-local, coverage, SonarQube helpers
-└── docker-compose.yml                   Full local environment
+├── scripts                              run-local (used by start.bat), stop, coverage, SonarQube helpers
+├── docs                                 Run Guide, KT and Demo Guide, Architecture, Plan (Word)
+└── *.bat                                install-tools, start, stop, run-tests
 ```
 
 ---
 
 ## Design decisions and trade-offs
 
-* **No MediatR / MassTransit.** Both moved to commercial licenses in 2025-2026. Use cases are plain application services (still CQRS-style: commands and queries are separate methods with separate DTOs). Messaging uses `RabbitMQ.Client` with a small, well-tested outbox and consumer instead of a framework.
+* **Kept simple on purpose: no Docker, Redis, RabbitMQ or API gateway.** For a three-service app on one machine they add installs and moving parts without changing what the app does. Each one sits behind an interface or a single setting, so it can come back when the system grows:
+  * **Queue in SQL Server instead of RabbitMQ.** Same guarantees for this load (durable, retried, dead-lettered, survives a service being down); about 1 second of delay because the consumer polls. RabbitMQ or Azure Service Bus would replace `SqlServerEventBus` and `SqlServerQueueConsumerService`.
+  * **In-memory cache instead of Redis.** Each service caches for itself. With several copies of a service, a shared cache would keep them in step.
+  * **No API gateway.** Each service checks the JWT itself and the website reaches each service through its dev-server proxy. With many services or public clients, a gateway (YARP) would centralise routing, rate limits and CORS.
+* **No MediatR / MassTransit.** Both moved to commercial licenses in 2025-2026. Use cases are plain application services (still CQRS-style: commands and queries are separate methods with separate DTOs). Messaging uses a small, well-tested outbox and consumer instead of a framework.
 * **Rule-based categorization and lexicon sentiment.** They are deterministic, explainable and configurable from the database. Both sit behind strategy interfaces (`IFeedbackCategorizer`, `ISentimentAnalyzer`), so an ML or LLM classifier can replace them without touching callers. Managers can override any category; the override is published as an event and the reports follow.
 * **Analytics reads only its own pre-aggregated data.** It stays fast and keeps working when the Feedback service is down. The cost is eventual consistency: the dashboard updates a second or two after a submission.
 * **Dates are aggregated by UTC day.** Per-store time zones would be the next step for multi-region chains.
 * **Tokens live in sessionStorage** for simplicity. HttpOnly cookies with a BFF would remove XSS token theft entirely. The strict CSP, output encoding and input sanitization mitigate it in this design.
 * **Single outbox dispatcher per Feedback instance.** Running several instances would need row locking (`UPDLOCK, READPAST`) or a leader election.
+* **Hosting beyond a laptop.** `dotnet publish` each service to IIS or Azure App Service, build the website with `npm run build:prod`, and serve it from a web server that forwards each `/api/...` path to its service (the same table as `proxy.conf.mjs`).
