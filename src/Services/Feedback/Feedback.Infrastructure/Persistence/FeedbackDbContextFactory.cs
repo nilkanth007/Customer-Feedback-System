@@ -9,7 +9,7 @@ internal sealed class FeedbackDbContextFactory : IDesignTimeDbContextFactory<Fee
     public FeedbackDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("CFS_DESIGN_CONNECTION")
-            ?? "Server=localhost,1433;Database=CFS_Feedback;Integrated Security=false;TrustServerCertificate=True";
+            ?? "Server=localhost\\SQLEXPRESS;Database=CFS_Feedback;Trusted_Connection=True;TrustServerCertificate=True";
         return new FeedbackDbContext(new DbContextOptionsBuilder<FeedbackDbContext>()
             .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "feedback"))
             .Options);

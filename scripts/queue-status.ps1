@@ -17,9 +17,12 @@ function Show-Query([System.Data.SqlClient.SqlConnection]$connection, [string]$s
   })
 }
 
-$connection = New-Object System.Data.SqlClient.SqlConnection (Get-ConnectionString 'CFS_Messaging')
+# The queue's connection string, from the Feedback service's appsettings.Development.json.
+$queueConnectionString = ($services | Where-Object { $_.ConnectionStrings.Contains('Messaging.ConnectionString') } | Select-Object -First 1).ConnectionStrings['Messaging.ConnectionString']
+$sqlServer = Get-SqlServerName $queueConnectionString
+$connection = New-Object System.Data.SqlClient.SqlConnection $queueConnectionString
 try { $connection.Open() }
-catch { throw "Cannot open the message queue database CFS_Messaging on $sqlServer. Run start.bat at least once first. ($($_.Exception.Message))" }
+catch { throw "Cannot open the message queue database $(Get-DatabaseName $queueConnectionString) on $sqlServer. Run start.bat at least once first. ($($_.Exception.Message))" }
 try {
   Write-Host "Message queue on $sqlServer at $(Get-Date -Format 'HH:mm:ss')"
   Show-Query $connection @"

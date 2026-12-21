@@ -11,7 +11,7 @@ internal sealed class IdentityDbContextFactory : IDesignTimeDbContextFactory<Ide
     public IdentityDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("CFS_DESIGN_CONNECTION")
-            ?? "Server=localhost,1433;Database=CFS_Identity;Integrated Security=false;TrustServerCertificate=True";
+            ?? "Server=localhost\\SQLEXPRESS;Database=CFS_Identity;Trusted_Connection=True;TrustServerCertificate=True";
         var options = new DbContextOptionsBuilder<IdentityDbContext>()
             .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "identity"))
             .Options;

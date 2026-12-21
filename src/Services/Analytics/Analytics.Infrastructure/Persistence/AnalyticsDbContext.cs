@@ -74,7 +74,7 @@ internal sealed class AnalyticsDbContextFactory : IDesignTimeDbContextFactory<An
     public AnalyticsDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("CFS_DESIGN_CONNECTION")
-            ?? "Server=localhost,1433;Database=CFS_Analytics;Integrated Security=false;TrustServerCertificate=True";
+            ?? "Server=localhost\\SQLEXPRESS;Database=CFS_Analytics;Trusted_Connection=True;TrustServerCertificate=True";
         return new AnalyticsDbContext(new DbContextOptionsBuilder<AnalyticsDbContext>()
             .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "analytics"))
             .Options);

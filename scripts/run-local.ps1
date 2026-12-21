@@ -1,20 +1,59 @@
-# Runs the whole system on this computer: three .NET microservices and the Angular website.
-# Needs only .NET 10, Node.js and SQL Server (Express or LocalDB). Started by start.bat.
-# Every port, the SQL Server name and the passwords come from .env. Press Ctrl+C to stop everything.
+# Runs the whole system on this computer: three .NET microservices and the Angular website. Started by start.bat.
+# Nothing is configured here - every setting comes from the microservices' own config files:
+#   ports              Properties/launchSettings.json of each service, and client/feedback-ui/angular.json
+#   connection strings appsettings.Development.json of each service
+# Press Ctrl+C to stop everything.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # no download progress bars from the health checks
 $env:NG_CLI_ANALYTICS = 'false'           # never stop at the Angular usage-data question
 Set-Location (Join-Path $PSScriptRoot '..')
-
-# ---- Settings from .env and the SQL Server to use ---------------------------------------------------
 . (Join-Path $PSScriptRoot 'local-settings.ps1')
-Write-Host "Using SQL Server: $sqlServer ($(if ($sqlUser) { "login $sqlUser" } else { 'Windows login' }))"
 
 # ---- Check the ports are free -------------------------------------------------------------------
-foreach ($entry in $ports.GetEnumerator()) {
-  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, [int]$entry.Value)
+$portOwners = @($services | ForEach-Object { @{ Port = $_.Port; Where = "$($_.Dir)/Properties/launchSettings.json" } }) +
+  @{ Port = $webPort; Where = 'client/feedback-ui/angular.json' }
+foreach ($owner in $portOwners) {
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $owner.Port)
   try { $listener.Start(); $listener.Stop() }
-  catch { throw "Port $($entry.Value) ($($entry.Key)) is already in use. Close the program using it or change $($entry.Key.ToUpper())_PORT in .env (run stop.bat if an earlier run is still active)." }
+  catch { throw "Port $($owner.Port) is already in use. Run stop.bat if an earlier run is still active, or change the port in $($owner.Where)." }
+}
+
+# ---- Make sure SQL Server is running and reachable ---------------------------------------------
+function Start-LocalSqlServer([string]$server) {
+  if (-not $onWindows) { return }
+  if ($server -match '^\(localdb\)\\(.+)$') {
+    if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) { sqllocaldb start $Matches[1] 2>$null | Out-Null }
+    return
+  }
+  $hostPart, $instance = $server.Split('\', 2)
+  if ($hostPart -notin @('localhost', '.', '(local)', '127.0.0.1', $env:COMPUTERNAME)) { return }
+  $serviceName = if ($instance) { "MSSQL`$$instance" } else { 'MSSQLSERVER' }
+  $sqlService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+  if (-not $sqlService) {
+    throw "SQL Server '$server' is not installed on this PC (no Windows service $serviceName). Run install-tools.bat, or change Server= in the appsettings.Development.json files."
+  }
+  if ($sqlService.Status -ne 'Running') {
+    Write-Host "Starting the SQL Server service $serviceName..."
+    try { Start-Service $serviceName }
+    catch { throw "SQL Server ($serviceName) is stopped. Start it in the Windows 'Services' app, or run start.bat as administrator once." }
+  }
+}
+
+$checked = @{}
+foreach ($service in $services) {
+  foreach ($entry in $service.ConnectionStrings.GetEnumerator()) {
+    $server = Get-SqlServerName $entry.Value
+    if ($checked.ContainsKey($server)) { continue }
+    $checked[$server] = $true
+    Write-Host "Using SQL Server: $server ($(Get-LoginDescription $entry.Value)) - from $($service.SettingsFile)"
+    Start-LocalSqlServer $server
+    $connection = New-Object System.Data.SqlClient.SqlConnection ((Get-MasterConnectionString $entry.Value) + ';Connect Timeout=15')
+    try { $connection.Open() }
+    catch {
+      throw "Cannot connect to SQL Server '$server' ($($entry.Key) in $($service.SettingsFile)).`n$($_.Exception.Message)`nCheck the Server= part of the connection strings in the appsettings.Development.json files."
+    }
+    finally { $connection.Dispose() }
+  }
 }
 
 # ---- Build once ---------------------------------------------------------------------------------
@@ -23,32 +62,11 @@ dotnet build CustomerFeedbackSystem.sln --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed - see the errors above.' }
 
 # ---- Start the three microservices --------------------------------------------------------------
-$common = @{
-  'ASPNETCORE_ENVIRONMENT' = 'Development'
-  'CFS_CONFIG_KEY' = Get-Setting 'CFS_CONFIG_KEY' ''
-  'Jwt__SigningKey' = Get-Setting 'JWT_SIGNING_KEY' 'dev-only-signing-key-change-me-0123456789abcdef'
-  'Messaging__ConnectionString' = Get-ConnectionString 'CFS_Messaging'
-}
-$services = @(
-  @{ Name = 'Identity.Api'; Dir = 'src/Services/Identity/Identity.Api'; Port = $ports.Identity; Env = @{
-      'ConnectionStrings__IdentityDb' = Get-ConnectionString 'CFS_Identity'
-      'Encryption__EmailHashKey' = Get-Setting 'EMAIL_HASH_KEY' 'dev-only-email-hash-key-change-me-0123456789'
-      'Seed__Users__0__Email' = Get-Setting 'ADMIN_EMAIL' 'admin@cfs.local'
-      'Seed__Users__0__Password' = Get-Setting 'ADMIN_PASSWORD' 'Admin@12345'
-      'Seed__Users__1__Email' = Get-Setting 'MANAGER_EMAIL' 'manager@cfs.local'
-      'Seed__Users__1__Password' = Get-Setting 'MANAGER_PASSWORD' 'Manager@12345' } },
-  @{ Name = 'Feedback.Api'; Dir = 'src/Services/Feedback/Feedback.Api'; Port = $ports.Feedback; Env = @{
-      'ConnectionStrings__FeedbackDb' = Get-ConnectionString 'CFS_Feedback'
-      'Seed__SampleFeedbackCount' = Get-Setting 'SAMPLE_FEEDBACK_COUNT' '200' } },
-  @{ Name = 'Analytics.Api'; Dir = 'src/Services/Analytics/Analytics.Api'; Port = $ports.Analytics; Env = @{
-      'ConnectionStrings__AnalyticsDb' = Get-ConnectionString 'CFS_Analytics' } }
-)
-
 New-Item -ItemType Directory -Force logs | Out-Null
+$env:ASPNETCORE_ENVIRONMENT = 'Development'   # each service reads its appsettings.Development.json
 $processes = @()
 foreach ($service in $services) {
-  # Child processes inherit this environment, so set it right before each start.
-  foreach ($entry in @($common.GetEnumerator()) + @($service.Env.GetEnumerator())) { Set-Item -Path "Env:$($entry.Key)" -Value $entry.Value }
+  # Running the built program directly does not read launchSettings.json, so pass its address on.
   $env:ASPNETCORE_URLS = "http://localhost:$($service.Port)"
   Write-Host "Starting $($service.Name) on port $($service.Port) (log: logs\$($service.Name).log)"
   # Run the built program directly (not 'dotnet run') so stopping it stops the service itself.
@@ -61,6 +79,19 @@ $processes.Id | Set-Content logs/pids.txt
 function Stop-Services {
   foreach ($process in $processes) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   Remove-Item logs/pids.txt -ErrorAction SilentlyContinue
+}
+
+# Installs the website packages when they are missing, incomplete or older than package-lock.json.
+function Install-WebsitePackages {
+  $marker = 'node_modules/.package-lock.json'
+  $complete = (Test-Path $marker) -and (Test-Path 'node_modules/@angular/build/package.json') -and
+    ((Get-Item $marker -Force).LastWriteTimeUtc -ge (Get-Item 'package-lock.json' -Force).LastWriteTimeUtc)
+  if ($complete) { return }
+  Write-Host 'Installing the website packages (first start or after an update - this takes a few minutes)...'
+  npm ci --no-audit --no-fund
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Installing the website packages failed - see the npm errors above. A proxy or firewall blocking registry.npmjs.org is a common cause.'
+  }
 }
 
 try {
@@ -79,19 +110,20 @@ try {
     Write-Host "  $($service.Name) is ready"
   }
 
+  $identity = $services | Where-Object { $_.Name -eq 'Identity.Api' }
   Write-Host ''
-  Write-Host "  Website      http://localhost:$($ports.Web)   (opens automatically)"
-  Write-Host "  APIs         http://localhost:$($ports.Identity)/swagger  http://localhost:$($ports.Feedback)/swagger  http://localhost:$($ports.Analytics)/swagger"
-  Write-Host '  Logins       manager@cfs.local / Manager@12345   customer@cfs.local / Customer@12345   admin@cfs.local / Admin@12345'
-  Write-Host '  Stop         press Ctrl+C in this window'
+  Write-Host "  Website   http://localhost:$webPort   (opens automatically)"
+  Write-Host "  APIs      $(($services | ForEach-Object { "http://localhost:$($_.Port)/swagger" }) -join '  ')"
+  foreach ($user in @($identity.Settings.Seed.Users)) { Write-Host "  Login     $($user.Email) / $($user.Password)   ($($user.Role))" }
+  Write-Host '  Stop      press Ctrl+C in this window'
   Write-Host ''
 
   # ---- Start the website (stays in the foreground) ----------------------------------------------
-  $env:IDENTITY_PORT = $ports.Identity; $env:FEEDBACK_PORT = $ports.Feedback; $env:ANALYTICS_PORT = $ports.Analytics
+  # It reads its own port from angular.json and the services' ports from their launchSettings.json.
   Push-Location client/feedback-ui
   try {
-    if (-not (Test-Path node_modules)) { npm ci --no-audit --no-fund }
-    npx ng serve --port $ports.Web --open
+    Install-WebsitePackages
+    npx ng serve --open
   }
   finally { Pop-Location }
 }

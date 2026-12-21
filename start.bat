@@ -3,7 +3,8 @@ rem ============================================================================
 rem  Customer Feedback System - start everything on this computer
 rem    3 microservices (Identity, Feedback, Analytics) + the website
 rem  Needs: .NET 10 SDK, Node.js and SQL Server (run install-tools.bat once).
-rem  Ports and the SQL Server name are read from .env.
+rem  Ports and database connections come from each microservice's own config:
+rem    Properties\launchSettings.json and appsettings.Development.json.
 rem  Stop: press Ctrl+C in this window (or run stop.bat).
 rem ============================================================================
 setlocal EnableExtensions

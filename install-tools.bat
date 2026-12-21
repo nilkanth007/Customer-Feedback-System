@@ -4,8 +4,7 @@ rem  Customer Feedback System - install prerequisites and project dependencies
 rem
 rem  Installs (with winget, only what is missing):
 rem    Git, .NET 10 SDK, Node.js LTS, SQL Server Express   (k6 optional)
-rem  Then restores the .NET tools/packages and the Angular npm packages and
-rem  creates .env from .env.example.
+rem  Then restores the .NET tools/packages and the Angular npm packages.
 rem
 rem  Usage:  double-click, or run  install-tools.bat  from a terminal.
 rem ============================================================================
@@ -44,13 +43,6 @@ if "%FAILED%"=="1" goto :install_failed
 echo.
 echo  Setting up the project...
 
-if not exist ".env" (
-  copy /y ".env.example" ".env" >nul
-  echo   [ok] Created .env from .env.example
-) else (
-  echo   [ok] .env already exists
-)
-
 where dotnet >nul 2>&1
 if errorlevel 1 goto :reopen
 echo   [..] Restoring .NET tools and packages
@@ -77,7 +69,8 @@ echo     start.bat       - start the system and open http://localhost:18080
 echo     run-tests.bat   - run all tests
 echo     stop.bat        - stop the services if start.bat was closed without Ctrl+C
 echo     queue-status.bat - show what is waiting in the message queue
-echo     Ports and the SQL Server name can be changed in the .env file.
+echo     Database connection: appsettings.Development.json of each service.
+echo     Ports: Properties\launchSettings.json of each service.
 echo  ==========================================
 echo.
 pause

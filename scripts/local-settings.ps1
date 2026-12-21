@@ -1,48 +1,67 @@
-# Shared by run-local.ps1 and stop-local.ps1: reads .env and works out the SQL Server connection.
+# Shared by the scripts in this folder. Every setting comes from the microservices' own config files:
+#   service ports      - src/Services/<Service>/<Service>.Api/Properties/launchSettings.json   (applicationUrl)
+#   connection strings - src/Services/<Service>/<Service>.Api/appsettings.Development.json     (ConnectionStrings, Messaging)
+#   website port       - client/feedback-ui/angular.json                                       (serve > options > port)
 # Dot-source it from the project folder:  . (Join-Path $PSScriptRoot 'local-settings.ps1')
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 $onWindows = $env:OS -eq 'Windows_NT'
 
-# ---- Settings from .env -------------------------------------------------------------------------
-$cfg = @{}
-foreach ($line in Get-Content .env) {
-  if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { $cfg[$Matches[1]] = $Matches[2].Trim() }
-}
-function Get-Setting([string]$name, [string]$default) {
-  if ($cfg.ContainsKey($name) -and $cfg[$name] -ne '') { return $cfg[$name] }
-  return $default
-}
-$ports = @{
-  Web = Get-Setting 'WEB_PORT' '18080'
-  Identity = Get-Setting 'IDENTITY_PORT' '18101'; Feedback = Get-Setting 'FEEDBACK_PORT' '18102'; Analytics = Get-Setting 'ANALYTICS_PORT' '18103'
+function Read-JsonFile([string]$path) {
+  if (-not (Test-Path $path)) { throw "Missing file $path" }
+  try { return Get-Content $path -Raw | ConvertFrom-Json }
+  catch { throw "$path is not valid JSON: $($_.Exception.Message)" }
 }
 
-# ---- Find SQL Server ----------------------------------------------------------------------------
-function Find-SqlServer {
-  $configured = Get-Setting 'SQL_SERVER' ''
-  if ($configured) { return $configured }
-  if ($onWindows) {
-    foreach ($candidate in @(@{ Service = 'MSSQL$SQLEXPRESS'; Server = 'localhost\SQLEXPRESS' }, @{ Service = 'MSSQLSERVER'; Server = 'localhost' })) {
-      $service = Get-Service -Name $candidate.Service -ErrorAction SilentlyContinue
-      if ($service) {
-        if ($service.Status -ne 'Running') {
-          Write-Host "Starting the SQL Server service $($candidate.Service)..."
-          try { Start-Service $candidate.Service } catch { throw "SQL Server ($($candidate.Service)) is stopped. Start it from the Windows 'Services' app, or run start.bat as administrator." }
-        }
-        return $candidate.Server
-      }
-    }
-    if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) {
-      sqllocaldb start MSSQLLocalDB | Out-Null
-      return '(localdb)\MSSQLLocalDB'
+# The first http:// address in applicationUrl, e.g. "http://localhost:18101" -> 18101.
+function Get-LaunchPort([string]$projectDir) {
+  $file = Join-Path $projectDir 'Properties/launchSettings.json'
+  foreach ($launchProfile in (Read-JsonFile $file).profiles.PSObject.Properties) {
+    foreach ($url in "$($launchProfile.Value.applicationUrl)".Split(';')) {
+      if ($url.Trim() -match '^http://[^/]+:(\d+)') { return [int]$Matches[1] }
     }
   }
-  throw 'No SQL Server found. Run install-tools.bat, or set SQL_SERVER in the .env file.'
-}
-$sqlServer = Find-SqlServer
-$sqlUser = Get-Setting 'SQL_USER' ''
-$sqlAuth = if ($sqlUser) { "User Id=$sqlUser;Password=$(Get-Setting 'SQL_PASSWORD' '')" } else { 'Trusted_Connection=True' }
-function Get-ConnectionString([string]$database) {
-  return "Server=$sqlServer;Database=$database;$sqlAuth;TrustServerCertificate=True;Encrypt=True;Max Pool Size=8"
+  throw "No http:// applicationUrl found in $file"
 }
 
+# Parts of a connection string, without depending on a particular SQL client library.
+function Get-ConnectionPart([string]$connectionString, [string[]]$names) {
+  foreach ($part in $connectionString.Split(';')) {
+    $pair = $part.Split('=', 2)
+    if ($pair.Count -eq 2 -and $names -contains $pair[0].Trim().ToLowerInvariant()) { return $pair[1].Trim() }
+  }
+  return ''
+}
+function Get-SqlServerName([string]$cs) { Get-ConnectionPart $cs @('server', 'data source', 'address', 'addr', 'network address') }
+function Get-DatabaseName([string]$cs) { Get-ConnectionPart $cs @('database', 'initial catalog') }
+function Get-LoginDescription([string]$cs) {
+  $user = Get-ConnectionPart $cs @('user id', 'uid', 'user')
+  if ($user) { return "login $user" } else { return 'Windows login' }
+}
+# The same connection, pointed at the master database (to create or delete databases).
+function Get-MasterConnectionString([string]$cs) {
+  $parts = @($cs.Split(';') | Where-Object { $_.Trim() -and $_.Split('=', 2)[0].Trim().ToLowerInvariant() -notin @('database', 'initial catalog') })
+  return (($parts + 'Database=master') -join ';')
+}
+
+# ---- The three microservices and their settings ------------------------------------------------
+$services = @(
+  @{ Name = 'Identity.Api';  Dir = 'src/Services/Identity/Identity.Api';   Keys = @('ConnectionStrings.IdentityDb') },
+  @{ Name = 'Feedback.Api';  Dir = 'src/Services/Feedback/Feedback.Api';   Keys = @('ConnectionStrings.FeedbackDb', 'Messaging.ConnectionString') },
+  @{ Name = 'Analytics.Api'; Dir = 'src/Services/Analytics/Analytics.Api'; Keys = @('ConnectionStrings.AnalyticsDb', 'Messaging.ConnectionString') }
+)
+foreach ($service in $services) {
+  $service.Port = Get-LaunchPort $service.Dir
+  $service.SettingsFile = Join-Path $service.Dir 'appsettings.Development.json'
+  $settings = Read-JsonFile $service.SettingsFile
+  $service.Settings = $settings
+  $service.ConnectionStrings = [ordered]@{}
+  foreach ($key in $service.Keys) {
+    $section, $name = $key.Split('.')
+    $value = $settings.$section.$name
+    if (-not $value) { throw "$key is empty in $($service.SettingsFile). Put your SQL Server connection string there." }
+    $service.ConnectionStrings[$key] = $value
+  }
+}
+$webPort = [int](Read-JsonFile 'client/feedback-ui/angular.json').projects.'feedback-ui'.architect.serve.options.port
+
+# Every distinct connection string, e.g. for resetting the databases.
+$allConnectionStrings = @($services | ForEach-Object { $_.ConnectionStrings.Values }) | Select-Object -Unique

@@ -76,30 +76,33 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 
 | File | What it does |
 |---|---|
-| `install-tools.bat` | Run once. Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, **SQL Server 2022 Express** and, optionally, k6. Then restores the .NET packages, installs the Angular packages and creates `.env`. If it asks you to reopen the window, run it again. |
-| `start.bat` | Builds the solution, finds your SQL Server, starts the three services, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** |
-| `stop.bat` | Only needed if the `start.bat` window was closed without Ctrl+C: stops any services still running. `stop.bat --reset` also deletes the four databases, so the next start begins with fresh demo data. |
+| `install-tools.bat` | Run once. Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, **SQL Server 2022 Express** and, optionally, k6. Then restores the .NET packages and installs the Angular packages. If it asks you to reopen the window, run it again. |
+| `start.bat` | Checks that SQL Server is reachable, builds the solution, starts the three services, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** It configures nothing itself: ports and connection strings come from each service's own config files (below). |
+| `stop.bat` | Only needed if the `start.bat` window was closed without Ctrl+C: stops any services still running. `stop.bat --reset` also deletes the four `CFS_` databases named in the services' config, so the next start begins with fresh demo data. |
 | `queue-status.bat` | Shows what is waiting in the message queue (normally nothing) and any dead-lettered messages. Handy for the resilience demo. |
 | `run-tests.bat` | Runs all .NET and Angular tests with coverage. The backend report is in `coverage\index.html`. |
 
-**SQL Server.** `start.bat` finds SQL Server Express (`localhost\SQLEXPRESS`), a default instance (`localhost`) or LocalDB on its own and signs in with your Windows account. To use another server, set `SQL_SERVER` (and `SQL_USER` / `SQL_PASSWORD` for a SQL login) in `.env`. The databases `CFS_Identity`, `CFS_Feedback`, `CFS_Analytics` and `CFS_Messaging` are created automatically.
+**Where the settings live.** Each microservice's own config files are the only source; `start.bat`, the website and the helper scripts read them from there:
 
-**Ports.** They are set in `.env` and deliberately non-default, so they don't clash with IIS or another Angular app:
-
-| Setting in `.env` | Default | Used for |
+| Setting | File | Default |
 |---|---|---|
-| `WEB_PORT` | 18080 | The website: open this one |
-| `IDENTITY_PORT` | 18101 | Identity service (Swagger at `/swagger`) |
-| `FEEDBACK_PORT` | 18102 | Feedback service |
-| `ANALYTICS_PORT` | 18103 | Analytics service |
+| Database connection | `src\Services\<Service>\<Service>.Api\appsettings.Development.json` → `ConnectionStrings` (Identity: `IdentityDb`, Feedback: `FeedbackDb`, Analytics: `AnalyticsDb`) | `Server=localhost\SQLEXPRESS;...;Trusted_Connection=True` (your Windows login) |
+| Message queue connection | `Feedback.Api` and `Analytics.Api` `appsettings.Development.json` → `Messaging:ConnectionString` (keep both the same) | database `CFS_Messaging` on the same server |
+| Service port | `src\Services\<Service>\<Service>.Api\Properties\launchSettings.json` → `applicationUrl` | Identity 18101, Feedback 18102, Analytics 18103 |
+| Website port | `client\feedback-ui\angular.json` → `serve` → `options` → `port` | 18080 |
+| Demo logins, sample data, dev keys | `appsettings.Development.json` (`Seed`, `Jwt`, `Encryption`) | see *Using the application* |
 
-If a port is taken, `start.bat` says which one; change it in `.env` and start again.
+* **Another SQL Server** (for example LocalDB): change `Server=` in the five connection strings, e.g. `Server=(localdb)\\MSSQLLocalDB` (in JSON a backslash is written twice). For a SQL login, replace `Trusted_Connection=True` with `User Id=...;Password=...`.
+* The ports are deliberately non-default, so they don't clash with IIS or another Angular app. If one is taken, `start.bat` names the file to change.
+* Running a service from Visual Studio (F5) uses exactly the same files, so it gets the same port and database as `start.bat`.
+* The `Jwt:SigningKey` must be the same in all three services, or sign-ins are rejected.
+* The databases `CFS_Identity`, `CFS_Feedback`, `CFS_Analytics` and `CFS_Messaging` are created automatically on first start.
 
 **Logs.** Each service writes to `logs\<Service>.log` (readable lines) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
 
 ### macOS / Linux
 
-Install the .NET 10 SDK and Node.js, make a SQL Server reachable (for example Azure SQL Edge or a SQL Server on another machine), set `SQL_SERVER`, `SQL_USER` and `SQL_PASSWORD` in `.env`, then:
+Install the .NET 10 SDK and Node.js and make a SQL Server reachable (for example a SQL Server on another machine). Windows login doesn't work there, so put `Server=...;User Id=...;Password=...` in the five connection strings in the `appsettings.Development.json` files, then:
 
 ```bash
 ./scripts/run-local.sh
@@ -119,7 +122,7 @@ Each service can also be started on its own with `dotnet run --project src/Servi
 | Store manager | `manager@cfs.local` / `Manager@12345` | Dashboard, all feedback, re-categorize |
 | Admin | `admin@cfs.local` / `Admin@12345` | Everything managers can do, plus user/role management through the API |
 
-Self-registration always creates a **Customer**. Staff roles are granted by an admin (`PUT /api/users/{id}/role`). The staff passwords come from `.env`; change them before sharing the environment.
+Self-registration always creates a **Customer**. Staff roles are granted by an admin (`PUT /api/users/{id}/role`). The demo accounts and their passwords are in the Identity service's `appsettings.Development.json` (`Seed:Users`); change them before sharing the environment.
 
 ---
 
@@ -235,16 +238,16 @@ Three services, each with its own database. Synchronous REST between the website
   | Decorator-style cross-cutting filters | Validation, exception handling |
 
 ### Configuration
-* Layering: `appsettings.json` → `appsettings.{Environment}.json` → user-secrets → **environment variables** (`start.bat` sets them from `.env`). Sections are bound to strongly typed options classes; the security- and connectivity-related ones (JWT, encryption, messaging, outbox, account lockout) are validated with `ValidateOnStart`, so a misconfigured service fails fast.
+* Layering: `appsettings.json` → `appsettings.{Environment}.json` → user-secrets → **environment variables** (for example `CFS_CONFIG_KEY`). Sections are bound to strongly typed options classes; the security- and connectivity-related ones (JWT, encryption, messaging, outbox, account lockout) are validated with `ValidateOnStart`, so a misconfigured service fails fast.
 * Database-stored configuration: **keyword categorization rules** live in the `CategoryKeywordRules` table (cached in memory), so categorization can be tuned without a redeploy.
-* Angular uses `environment.ts` / `environment.development.ts` and `proxy.conf.mjs` (which service answers which `/api` path; ports from `.env`).
+* Angular uses `environment.ts` / `environment.development.ts` and `proxy.conf.mjs` (which service answers which `/api` path; each service's port is read from its `launchSettings.json`).
 * **Encrypted values**: see the next section.
 
 ---
 
 ## Configuration and secrets
 
-No real secret belongs in source control. The Development values in `appsettings.Development.json` and `.env.example` are clearly marked as dev-only.
+No real secret belongs in source control. The Development values in `appsettings.Development.json` are clearly marked as dev-only.
 
 **Encrypting sensitive configuration values.** Any configuration value (JSON, environment variable, user-secret) can be stored as `ENC(...)`. It is AES-256-GCM encrypted and decrypted at startup with a master key held only in the `CFS_CONFIG_KEY` environment variable.
 
@@ -261,7 +264,7 @@ Tampered values or a wrong key stop the service at startup. Other options:
 * A vault (Azure Key Vault or similar) feeding environment variables in production.
 
 **Production checklist**
-* Generate new `JWT_SIGNING_KEY` and `EMAIL_HASH_KEY` values. Never reuse the dev ones, and never change `EMAIL_HASH_KEY` once users exist.
+* Generate new `Jwt:SigningKey` and `Encryption:EmailHashKey` values (for example as environment variables `Jwt__SigningKey`, `Encryption__EmailHashKey`). Never reuse the dev ones, and never change the email hash key once users exist.
 * Use a SQL login with least privilege for each service.
 * Serve everything over HTTPS.
 * Protect the Data Protection key ring with a certificate or a cloud KMS.

@@ -1,5 +1,6 @@
 # Stops the services started by start.bat (used by stop.bat when the start window was closed without Ctrl+C).
-# With -Reset it also deletes the four CFS_ databases, so the next start creates fresh demo data.
+# With -Reset it also deletes the CFS_ databases named in the services' appsettings.Development.json,
+# so the next start creates fresh demo data.
 param([switch]$Reset)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -23,16 +24,22 @@ if (-not $Reset) {
   return
 }
 . (Join-Path $PSScriptRoot 'local-settings.ps1')
-Write-Host "Deleting the CFS databases on $sqlServer..."
-$connection = New-Object System.Data.SqlClient.SqlConnection (Get-ConnectionString 'master')
-$connection.Open()
-try {
-  foreach ($database in 'CFS_Identity', 'CFS_Feedback', 'CFS_Analytics', 'CFS_Messaging') {
+# Each database is deleted on the server its own service uses (from the appsettings.Development.json files).
+foreach ($cs in $allConnectionStrings) {
+  $server = Get-SqlServerName $cs
+  $database = Get-DatabaseName $cs
+  if ($database -notlike 'CFS_*') { Write-Host "  skipped $database on $server (not a CFS_ database)"; continue }
+  $connection = New-Object System.Data.SqlClient.SqlConnection (Get-MasterConnectionString $cs)
+  try {
+    try { $connection.Open() }
+    catch { throw "Cannot connect to SQL Server '$server' to delete $database. Check the Server= part of the connection strings in the appsettings.Development.json files.`n$($_.Exception.Message)" }
     $command = $connection.CreateCommand()
-    $command.CommandText = "IF DB_ID('$database') IS NOT NULL BEGIN ALTER DATABASE [$database] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$database]; END"
+    $command.CommandText = "IF DB_ID(@name) IS NOT NULL BEGIN EXEC('ALTER DATABASE ' + @quoted + ' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + @quoted) END"
+    [void]$command.Parameters.AddWithValue('@name', $database)
+    [void]$command.Parameters.AddWithValue('@quoted', "[$($database.Replace(']', ']]'))]")
     [void]$command.ExecuteNonQuery()
-    Write-Host "  deleted $database"
+    Write-Host "  deleted $database on $server"
   }
+  finally { $connection.Dispose() }
 }
-finally { $connection.Dispose() }
 Write-Host 'Done. The next start.bat creates the databases and the demo data again.'

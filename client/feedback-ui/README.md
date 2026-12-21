@@ -4,8 +4,8 @@ Angular 22 (standalone components, signals, zoneless change detection) with Angu
 
 ```bash
 npm ci
-npm start            # http://localhost:18080; each /api path is forwarded to its service (proxy.conf.mjs:
-                     # Identity :18101, Feedback :18102, Analytics :18103 - override with IDENTITY_PORT etc.)
+npm start            # http://localhost:18080 (port in angular.json); each /api path is forwarded to its service
+                     # (proxy.conf.mjs reads each service's port from its Properties/launchSettings.json)
 npm run test:ci      # Vitest unit tests with coverage
 npm run build:prod   # production bundle in dist/feedback-ui/browser
 ```
