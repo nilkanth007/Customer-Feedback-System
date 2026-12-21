@@ -10,7 +10,7 @@ set -a; . ./.env; set +a
 WEB=${WEB_PORT:-18080}; IDENTITY=${IDENTITY_PORT:-18101}; FEEDBACK=${FEEDBACK_PORT:-18102}; ANALYTICS=${ANALYTICS_PORT:-18103}
 : "${SQL_SERVER:?Set SQL_SERVER in .env (for example localhost,1433)}"
 if [ -n "${SQL_USER:-}" ]; then AUTH="User Id=$SQL_USER;Password=${SQL_PASSWORD:-}"; else AUTH="Trusted_Connection=True"; fi
-conn() { echo "Server=$SQL_SERVER;Database=$1;$AUTH;TrustServerCertificate=True;Encrypt=True"; }
+conn() { echo "Server=$SQL_SERVER;Database=$1;$AUTH;TrustServerCertificate=True;Encrypt=True;Max Pool Size=8"; }
 
 echo "Building the .NET solution..."
 dotnet build CustomerFeedbackSystem.sln --nologo -v quiet

@@ -43,6 +43,6 @@ $sqlServer = Find-SqlServer
 $sqlUser = Get-Setting 'SQL_USER' ''
 $sqlAuth = if ($sqlUser) { "User Id=$sqlUser;Password=$(Get-Setting 'SQL_PASSWORD' '')" } else { 'Trusted_Connection=True' }
 function Get-ConnectionString([string]$database) {
-  return "Server=$sqlServer;Database=$database;$sqlAuth;TrustServerCertificate=True;Encrypt=True"
+  return "Server=$sqlServer;Database=$database;$sqlAuth;TrustServerCertificate=True;Encrypt=True;Max Pool Size=8"
 }
 
