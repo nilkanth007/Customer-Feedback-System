@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Feedback System - Architecture Document</title>
+<style>
+:root { --accent: #1F4E79; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f8; color: #1f1f1f; font: 16px/1.55 "Segoe UI", Arial, sans-serif; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--accent); color: #fff; padding: 10px 24px; display: flex; gap: 20px; align-items: center; font-size: 14px; }
+.bar a { color: #fff; text-decoration: none; }
+.bar a:hover { text-decoration: underline; }
+.bar .doc { font-weight: 600; margin-right: auto; }
+main { max-width: 900px; margin: 24px auto 48px; background: #fff; padding: 40px 56px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+header.title .system { color: #595959; font-size: 15px; }
+header.title h1 { color: var(--accent); font-size: 34px; margin: 4px 0 6px; }
+header.title .subtitle { color: #404040; font-size: 18px; margin-bottom: 20px; }
+h2, h3 { scroll-margin-top: 64px; }
+h2 { color: var(--accent); font-size: 24px; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid #e3e8ee; }
+h3 { color: #2e2e2e; font-size: 19px; margin: 26px 0 10px; }
+h4 { color: var(--accent); font-size: 16px; margin: 20px 0 8px; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 28px; }
+li { margin-bottom: 6px; }
+li.sub { margin-left: 24px; list-style: circle; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.9em; color: #7A2E0E; background: #f6f2ef; padding: 1px 4px; border-radius: 3px; }
+pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; background: #f2f2f2; padding: 12px 16px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 0 0 16px; }
+.table-wrap { overflow-x: auto; margin: 4px 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th { background: var(--accent); color: #fff; text-align: left; font-weight: 600; }
+th, td { border: 1px solid #bfbfbf; padding: 6px 9px; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #f8fafc; }
+.callout { border-left: 5px solid; padding: 10px 16px; margin: 8px 0 18px; border-radius: 0 4px 4px 0; }
+.callout p { margin: 0 0 6px; } .callout p:last-child { margin: 0; }
+figure { margin: 12px 0 22px; text-align: center; }
+figure img { max-width: 100%; height: auto; border: 1px solid #e3e8ee; border-radius: 4px; }
+figcaption { color: #595959; font-style: italic; font-size: 14px; margin-top: 6px; }
+nav.toc { background: #f4f8fc; border: 1px solid #dbe6f1; border-radius: 6px; padding: 14px 20px; margin: 18px 0 8px; }
+nav.toc .toc-title { color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+nav.toc ul { list-style: none; padding-left: 8px; margin: 0; columns: 2; }
+nav.toc a { color: #1f1f1f; text-decoration: none; } nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+footer { text-align: center; color: #808080; font-size: 13px; margin-bottom: 32px; }
+@media (max-width: 700px) { main { padding: 24px 18px; margin: 0; border-radius: 0; } nav.toc ul { columns: 1; } }
+@media print {
+  body { background: #fff; } .bar, footer { display: none; }
+  main { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  h2.new-page { break-before: page; border-top: none; }
+  tr, figure, .callout, pre { break-inside: avoid; } h2, h3 { break-after: avoid; }
+}</style>
+</head>
+<body>
+<div class="bar"><span class="doc">Customer Feedback System - Architecture Document</span><a href="index.html">All documents</a><a href="Architecture.docx">Word version</a><a href="javascript:window.print()">Print</a></div>
+<main>
+<header class="title"><div class="system">Customer Feedback System</div><h1>Architecture Document</h1><div class="subtitle">How the system is built and why</div></header>
+<div class="table-wrap"><table><colgroup><col style="width:25.0%"><col style="width:75.0%"></colgroup><thead><tr><th>Item</th><th>Detail</th></tr></thead><tbody><tr><td>Version</td><td>3.0 - short version</td></tr><tr><td>Date</td><td>17 December 2026</td></tr><tr><td>Audience</td><td>Managers, reviewers and developers</td></tr></tbody></table></div>
+<p>A short description of the parts of the Customer Feedback System, how they work together and the main design choices. The KT and Demo Guide explains each idea in plain language.</p>
+<nav class="toc"><div class="toc-title">Contents</div><ul><li><a href="#1-what-the-system-does">1. What the system does</a></li><li><a href="#2-the-big-picture">2. The big picture</a></li><li><a href="#3-the-parts">3. The parts</a></li><li><a href="#4-how-feedback-travels">4. How feedback travels</a></li><li><a href="#5-the-message-queue">5. The message queue</a></li><li><a href="#6-security">6. Security</a></li><li><a href="#7-logs-and-errors">7. Logs and errors</a></li><li><a href="#8-running-it">8. Running it</a></li><li><a href="#9-design-choices-and-results">9. Design choices and results</a></li></ul></nav>
+<h2 id="1-what-the-system-does">1. What the system does</h2>
+<p><strong>User story:</strong> As a store manager, I want to collect and analyze customer feedback to improve store operations and customer satisfaction.</p>
+<ul><li>Customers register, sign in and give feedback about a store visit.</li><li>Each entry gets a topic (for example cleanliness or pricing) and a mood (positive, neutral, negative) automatically.</li><li>Store managers see satisfaction numbers and trends on a dashboard and can review every entry.</li></ul>
+<h2 id="2-the-big-picture">2. The big picture</h2>
+<p>The system is a website plus three small, independent <strong>microservices</strong>. Each service has its own database. The website calls the services directly (REST). Feedback tells Analytics about new feedback through a <strong>message queue</strong>, so customers never wait for the reports to update.</p>
+<figure><a href="images/01-big-picture.png" title="Open full size"><img src="images/01-big-picture.png" alt="Figure 1 - The big picture" width="698"></a><figcaption>Figure 1 - The big picture</figcaption></figure>
+<figure><a href="images/02-architecture.png" title="Open full size"><img src="images/02-architecture.png" alt="Figure 2 - Technical view" width="798"></a><figcaption>Figure 2 - Technical view</figcaption></figure>
+<h2 id="3-the-parts">3. The parts</h2>
+<div class="table-wrap"><table><colgroup><col style="width:21.2%"><col style="width:42.4%"><col style="width:18.2%"><col style="width:18.2%"></colgroup><thead><tr><th>Part</th><th>Job</th><th>Address</th><th>Database</th></tr></thead><tbody><tr><td>Website (Angular)</td><td>Screens for customers and managers; sends each /api call to the right service</td><td>localhost:18080</td><td>-</td></tr><tr><td>Identity service</td><td>Register, sign in, roles, user admin</td><td>localhost:18101</td><td>CFS_Identity</td></tr><tr><td>Feedback service</td><td>Save feedback, pick topic and mood, list and correct entries</td><td>localhost:18102</td><td>CFS_Feedback</td></tr><tr><td>Analytics service</td><td>Keep the dashboard numbers up to date and serve the reports</td><td>localhost:18103</td><td>CFS_Analytics</td></tr><tr><td>Message queue</td><td>Carries &quot;new feedback&quot; messages from Feedback to Analytics</td><td>-</td><td>CFS_Messaging</td></tr><tr><td>SQL Server Express</td><td>Stores all four databases</td><td>on your PC</td><td>-</td></tr></tbody></table></div>
+<h3 id="inside-each-service">Inside each service</h3>
+<p>Every service has the same four layers, so a developer who knows one knows all three. The business rules (Domain) do not depend on the database or the web.</p>
+<figure><a href="images/06-layers.png" title="Open full size"><img src="images/06-layers.png" alt="Figure 3 - The layers of each service" width="798"></a><figcaption>Figure 3 - The layers of each service</figcaption></figure>
+<h2 id="4-how-feedback-travels">4. How feedback travels</h2>
+<figure><a href="images/03-submit-flow.png" title="Open full size"><img src="images/03-submit-flow.png" alt="Figure 4 - Submitting feedback" width="798"></a><figcaption>Figure 4 - Submitting feedback</figcaption></figure>
+<ol><li>The customer submits the form. The browser checks it first.</li><li>The Feedback service checks the login token and the input again, cleans the text and picks the topic and mood.</li><li>It saves the feedback <strong>and</strong> a &quot;new feedback&quot; message together in one step, so the two can never disagree.</li><li>The customer sees the thank-you page straight away.</li><li>Within a few seconds the message goes through the queue to Analytics, which adds it to the daily totals.</li><li>The next time the manager opens the dashboard, the new feedback is included.</li></ol>
+<p><strong>Signing in:</strong> the Identity service checks the password and returns a login token that lasts 15 minutes. The website renews it automatically in the background, so users stay signed in.</p>
+<h2 id="5-the-message-queue">5. The message queue</h2>
+<p>The queue is two tables in SQL Server (database CFS_Messaging). We chose this instead of a separate product such as RabbitMQ because SQL Server is already installed and this gives the same safety for our volume.</p>
+<ul><li><strong>Nothing is lost:</strong> if Analytics is stopped, messages wait in the queue and are handled when it starts again.</li><li><strong>Nothing is counted twice:</strong> Analytics remembers every message it has handled and skips repeats.</li><li><strong>Failures are retried:</strong> a message that fails is tried again after a short pause; after 5 failures it is set aside with the error, for a person to check.</li><li><strong>Easy to see:</strong> queue-status.bat shows what is waiting. Normally nothing is.</li></ul>
+<h2 id="6-security">6. Security</h2>
+<ul><li><strong>Passwords</strong> are stored only as one-way fingerprints (hashes). An account locks for 15 minutes after 5 wrong passwords.</li><li><strong>Login tokens</strong> are signed, last 15 minutes and are renewed automatically. Every service checks them.</li><li><strong>Roles</strong> - Customer, StoreManager, Admin - decide what each person may see and do. A customer cannot open the dashboard.</li><li><strong>Personal data</strong> (email and name) is encrypted in the database.</li><li><strong>Input</strong> is checked in the browser and again on the server, and comments are cleaned of HTML and scripts.</li><li><strong>Secrets</strong> (keys, passwords) come from the .env file, not from the code, and can be stored encrypted.</li></ul>
+<h2 id="7-logs-and-errors">7. Logs and errors</h2>
+<ul><li>Each service writes a log file (logs\&lt;Service&gt;.log) with the time, level (Information, Warning, Error) and what happened.</li><li>Every user action gets a <strong>correlation id</strong> that appears in the logs of every service it touches, so one click can be followed from start to end.</li><li>Errors always come back in the same format with a short code (for example VALIDATION_FAILED) and a reference id. Technical details stay in the logs.</li><li>Each service has a health address (/health/ready) that start.bat uses to know when it is ready.</li></ul>
+<h2 id="8-running-it">8. Running it</h2>
+<figure><a href="images/05-deployment.png" title="Open full size"><img src="images/05-deployment.png" alt="Figure 5 - Everything runs on one PC" width="573"></a><figcaption>Figure 5 - Everything runs on one PC</figcaption></figure>
+<p>install-tools.bat installs .NET, Node.js and SQL Server Express once. start.bat builds the code, starts the four programs and opens the website. Ctrl+C stops them. Ports and the SQL Server name are set in the .env file.</p>
+<h2 id="9-design-choices-and-results">9. Design choices and results</h2>
+<div class="table-wrap"><table><colgroup><col style="width:40.0%"><col style="width:60.0%"></colgroup><thead><tr><th>Choice</th><th>Why</th></tr></thead><tbody><tr><td>Three services, each with its own database</td><td>Each area can change on its own; if reporting stops, customers can still give feedback</td></tr><tr><td>Message queue between Feedback and Analytics</td><td>Customers never wait for the reports, and no feedback is lost if Analytics is down</td></tr><tr><td>Queue inside SQL Server, not RabbitMQ</td><td>No extra server to install or run; enough for our volume</td></tr><tr><td>No API gateway and no Docker</td><td>Not needed for three services on one PC; can be added later without changing the services</td></tr><tr><td>Cache inside each service</td><td>Fast dashboards without an extra cache server</td></tr><tr><td>Dashboard reads pre-calculated daily totals</td><td>Stays fast however much feedback is collected</td></tr></tbody></table></div>
+<div class="callout" style="border-left-color:#2E7D32;background:#EEF7EE"><p><strong style="color:#2E7D32">Results:</strong> 273 automated backend tests and 29 website tests pass; 96.5% of the backend code is covered by tests.</p><p>Load test with 25 users at once: 0 errors, 95% of answers within 20 milliseconds.</p><p>With Analytics stopped, new feedback was kept in the queue and processed as soon as Analytics started again.</p></div>
+<h3 id="next-steps">Next steps</h3>
+<ul><li>Let each manager see only their own stores.</li><li>Admin screens for users and topic keywords (possible today through the API).</li><li>For a real server: HTTPS, a managed SQL Server and stored secrets; add a gateway or a message broker if traffic grows.</li></ul>
+</main>
+<footer>Customer Feedback System - Architecture Document</footer>
+</body>
+</html>

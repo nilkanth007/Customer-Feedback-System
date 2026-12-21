@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Feedback System - Implementation Plan</title>
+<style>
+:root { --accent: #1F4E79; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f8; color: #1f1f1f; font: 16px/1.55 "Segoe UI", Arial, sans-serif; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--accent); color: #fff; padding: 10px 24px; display: flex; gap: 20px; align-items: center; font-size: 14px; }
+.bar a { color: #fff; text-decoration: none; }
+.bar a:hover { text-decoration: underline; }
+.bar .doc { font-weight: 600; margin-right: auto; }
+main { max-width: 900px; margin: 24px auto 48px; background: #fff; padding: 40px 56px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+header.title .system { color: #595959; font-size: 15px; }
+header.title h1 { color: var(--accent); font-size: 34px; margin: 4px 0 6px; }
+header.title .subtitle { color: #404040; font-size: 18px; margin-bottom: 20px; }
+h2, h3 { scroll-margin-top: 64px; }
+h2 { color: var(--accent); font-size: 24px; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid #e3e8ee; }
+h3 { color: #2e2e2e; font-size: 19px; margin: 26px 0 10px; }
+h4 { color: var(--accent); font-size: 16px; margin: 20px 0 8px; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 28px; }
+li { margin-bottom: 6px; }
+li.sub { margin-left: 24px; list-style: circle; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.9em; color: #7A2E0E; background: #f6f2ef; padding: 1px 4px; border-radius: 3px; }
+pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; background: #f2f2f2; padding: 12px 16px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 0 0 16px; }
+.table-wrap { overflow-x: auto; margin: 4px 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th { background: var(--accent); color: #fff; text-align: left; font-weight: 600; }
+th, td { border: 1px solid #bfbfbf; padding: 6px 9px; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #f8fafc; }
+.callout { border-left: 5px solid; padding: 10px 16px; margin: 8px 0 18px; border-radius: 0 4px 4px 0; }
+.callout p { margin: 0 0 6px; } .callout p:last-child { margin: 0; }
+figure { margin: 12px 0 22px; text-align: center; }
+figure img { max-width: 100%; height: auto; border: 1px solid #e3e8ee; border-radius: 4px; }
+figcaption { color: #595959; font-style: italic; font-size: 14px; margin-top: 6px; }
+nav.toc { background: #f4f8fc; border: 1px solid #dbe6f1; border-radius: 6px; padding: 14px 20px; margin: 18px 0 8px; }
+nav.toc .toc-title { color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+nav.toc ul { list-style: none; padding-left: 8px; margin: 0; columns: 2; }
+nav.toc a { color: #1f1f1f; text-decoration: none; } nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+footer { text-align: center; color: #808080; font-size: 13px; margin-bottom: 32px; }
+@media (max-width: 700px) { main { padding: 24px 18px; margin: 0; border-radius: 0; } nav.toc ul { columns: 1; } }
+@media print {
+  body { background: #fff; } .bar, footer { display: none; }
+  main { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  h2.new-page { break-before: page; border-top: none; }
+  tr, figure, .callout, pre { break-inside: avoid; } h2, h3 { break-after: avoid; }
+}</style>
+</head>
+<body>
+<div class="bar"><span class="doc">Customer Feedback System - Implementation Plan</span><a href="index.html">All documents</a><a href="Customer-Feedback-System-Plan.docx">Word version</a><a href="javascript:window.print()">Print</a></div>
+<main>
+<header class="title"><div class="system">Customer Feedback System</div><h1>Implementation Plan</h1><div class="subtitle">What was built, how each requirement is met, and what comes next</div></header>
+<div class="table-wrap"><table><colgroup><col style="width:25.0%"><col style="width:75.0%"></colgroup><thead><tr><th>Item</th><th>Detail</th></tr></thead><tbody><tr><td>Version</td><td>3.0 - short version</td></tr><tr><td>Date</td><td>17 December 2026</td></tr><tr><td>Status</td><td>All phases done and tested</td></tr></tbody></table></div>
+<p>A one-glance summary of the Customer Feedback System project. The Architecture document has the design, the Run Guide the setup steps.</p>
+<nav class="toc"><div class="toc-title">Contents</div><ul><li><a href="#1-goal">1. Goal</a></li><li><a href="#2-what-was-built">2. What was built</a></li><li><a href="#3-technology">3. Technology</a></li><li><a href="#4-how-each-technical-requirement-is-met">4. How each technical requirement is met</a></li><li><a href="#5-phases">5. Phases</a></li><li><a href="#6-results">6. Results</a></li><li><a href="#7-next-steps">7. Next steps</a></li></ul></nav>
+<h2 id="1-goal">1. Goal</h2>
+<p><strong>User story:</strong> As a store manager, I want to collect and analyze customer feedback to improve store operations and customer satisfaction.</p>
+<h2 id="2-what-was-built">2. What was built</h2>
+<div class="table-wrap"><table><colgroup><col style="width:33.3%"><col style="width:66.7%"></colgroup><thead><tr><th>Requirement</th><th>Delivered</th></tr></thead><tbody><tr><td>Feedback form</td><td>Star rating, store, channel, visit date and comment; 1-2 stars need a comment</td></tr><tr><td>Categorization and analysis</td><td>Topic (7 categories) and mood (positive / neutral / negative) worked out automatically; managers can correct the topic</td></tr><tr><td>Satisfaction trends (manager landing page)</td><td>Dashboard with satisfaction numbers compared with the previous period, trend chart, topics, store ranking and a &quot;needs attention&quot; list</td></tr><tr><td>Self-registration and login</td><td>Customers register themselves; staff roles are given by an admin</td></tr></tbody></table></div>
+<figure><a href="images/01-big-picture.png" title="Open full size"><img src="images/01-big-picture.png" alt="The big picture" width="670"></a><figcaption>The big picture</figcaption></figure>
+<h2 id="3-technology">3. Technology</h2>
+<div class="table-wrap"><table><colgroup><col style="width:23.3%"><col style="width:76.7%"></colgroup><thead><tr><th>Area</th><th>Technology</th></tr></thead><tbody><tr><td>Backend</td><td>.NET 10, C#, ASP.NET Core, Entity Framework Core</td></tr><tr><td>Database</td><td>SQL Server Express - one database per service, plus one for the message queue</td></tr><tr><td>Website</td><td>Angular 22 with Angular Material and charts</td></tr><tr><td>Tests and quality</td><td>xUnit, Moq, Vitest, k6 load test, SonarQube</td></tr><tr><td>Running it</td><td>install-tools.bat once, then start.bat</td></tr></tbody></table></div>
+<h2 id="4-how-each-technical-requirement-is-met">4. How each technical requirement is met</h2>
+<div class="table-wrap"><table><colgroup><col style="width:33.3%"><col style="width:66.7%"></colgroup><thead><tr><th>Requirement</th><th>How</th></tr></thead><tbody><tr><td>Microservices, REST and messaging</td><td>Three independent services with their own databases; REST from the website; a message queue in SQL Server from Feedback to Analytics</td></tr><tr><td>Logging with levels</td><td>Structured logs per service with levels and a tracking id that follows each user action</td></tr><tr><td>Performance</td><td>Database indexes, pre-calculated dashboard totals, caching; load-tested with k6</td></tr><tr><td>Validation and sanitization</td><td>Same rules in the browser and on the server; HTML and scripts removed from comments</td></tr><tr><td>Exception handling</td><td>Specific errors for known cases and one global handler; every error has the same format</td></tr><tr><td>Unit testing</td><td>273 backend tests with mocks (96.5% coverage) and 29 website tests</td></tr><tr><td>Security (JWT and roles)</td><td>Signed login tokens, three roles checked in every service, account lockout</td></tr><tr><td>Code quality</td><td>Coding standards and analyzers that fail the build on warnings; SonarQube in the pipeline</td></tr><tr><td>Configuration</td><td>Settings files per environment plus the .env file; secrets can be stored encrypted</td></tr><tr><td>Encryption of sensitive data</td><td>Passwords hashed; email and name encrypted in the database</td></tr></tbody></table></div>
+<h2 id="5-phases">5. Phases</h2>
+<div class="table-wrap"><table><colgroup><col style="width:6.7%"><col style="width:80.0%"><col style="width:13.3%"></colgroup><thead><tr><th>#</th><th>Phase</th><th>Status</th></tr></thead><tbody><tr><td>1</td><td>Project setup and shared building blocks (logging, errors, settings)</td><td>Done</td></tr><tr><td>2</td><td>Identity service: register, sign in, roles, encryption</td><td>Done</td></tr><tr><td>3</td><td>Feedback service: form, checks, topic and mood, outbox</td><td>Done</td></tr><tr><td>4</td><td>Analytics service: dashboard numbers and reports</td><td>Done</td></tr><tr><td>5</td><td>Website: sign in, feedback, dashboard, feedback list</td><td>Done</td></tr><tr><td>6</td><td>Performance and load test</td><td>Done</td></tr><tr><td>7</td><td>Simplified setup: no Docker, Redis, RabbitMQ or gateway</td><td>Done</td></tr><tr><td>8</td><td>Tests, quality checks, pipeline and documents</td><td>Done</td></tr></tbody></table></div>
+<h2 id="6-results">6. Results</h2>
+<ul><li>All 273 backend tests and 29 website tests pass; 96.5% of the backend code is covered.</li><li>Load test, 25 users at once: 1,367 requests, 0 errors, 95% answered within 20 milliseconds.</li><li>Every submitted feedback reached the dashboard, also when the Analytics service was stopped for a while.</li></ul>
+<h2 id="7-next-steps">7. Next steps</h2>
+<ul><li>Let each manager see only their own stores.</li><li>Admin screens for users and topic keywords.</li><li>More website tests.</li><li>Prepare for a real server: HTTPS, a managed database, stored secrets.</li></ul>
+</main>
+<footer>Customer Feedback System - Implementation Plan</footer>
+</body>
+</html>

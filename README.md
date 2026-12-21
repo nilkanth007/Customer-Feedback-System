@@ -15,7 +15,7 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 
 **What you need on your PC:** .NET 10 SDK, Node.js and SQL Server Express. `install-tools.bat` installs all three. There is no Docker, Redis, RabbitMQ or API gateway to install or run.
 
-> **Documents (Word, in `docs/`):**
+> **Documents (in `docs/`, as Word files and as web pages - double-click `docs/index.html` to browse them offline):**
 > * [Run Guide](docs/Run-Guide.docx) - install, start, use, test and troubleshoot, step by step with screenshots
 > * [KT and Demo Guide](docs/KT-and-Demo-Guide.docx) - every concept explained in plain language, each user journey step by step, a timed demo script and likely questions
 > * [Architecture Document](docs/Architecture.docx) - components, data model, flows, messaging, caching, security, deployment and decisions

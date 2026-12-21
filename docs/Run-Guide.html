@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Feedback System - Run Guide</title>
+<style>
+:root { --accent: #1F4E79; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f8; color: #1f1f1f; font: 16px/1.55 "Segoe UI", Arial, sans-serif; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--accent); color: #fff; padding: 10px 24px; display: flex; gap: 20px; align-items: center; font-size: 14px; }
+.bar a { color: #fff; text-decoration: none; }
+.bar a:hover { text-decoration: underline; }
+.bar .doc { font-weight: 600; margin-right: auto; }
+main { max-width: 900px; margin: 24px auto 48px; background: #fff; padding: 40px 56px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+header.title .system { color: #595959; font-size: 15px; }
+header.title h1 { color: var(--accent); font-size: 34px; margin: 4px 0 6px; }
+header.title .subtitle { color: #404040; font-size: 18px; margin-bottom: 20px; }
+h2, h3 { scroll-margin-top: 64px; }
+h2 { color: var(--accent); font-size: 24px; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid #e3e8ee; }
+h3 { color: #2e2e2e; font-size: 19px; margin: 26px 0 10px; }
+h4 { color: var(--accent); font-size: 16px; margin: 20px 0 8px; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 28px; }
+li { margin-bottom: 6px; }
+li.sub { margin-left: 24px; list-style: circle; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.9em; color: #7A2E0E; background: #f6f2ef; padding: 1px 4px; border-radius: 3px; }
+pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; background: #f2f2f2; padding: 12px 16px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 0 0 16px; }
+.table-wrap { overflow-x: auto; margin: 4px 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th { background: var(--accent); color: #fff; text-align: left; font-weight: 600; }
+th, td { border: 1px solid #bfbfbf; padding: 6px 9px; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #f8fafc; }
+.callout { border-left: 5px solid; padding: 10px 16px; margin: 8px 0 18px; border-radius: 0 4px 4px 0; }
+.callout p { margin: 0 0 6px; } .callout p:last-child { margin: 0; }
+figure { margin: 12px 0 22px; text-align: center; }
+figure img { max-width: 100%; height: auto; border: 1px solid #e3e8ee; border-radius: 4px; }
+figcaption { color: #595959; font-style: italic; font-size: 14px; margin-top: 6px; }
+nav.toc { background: #f4f8fc; border: 1px solid #dbe6f1; border-radius: 6px; padding: 14px 20px; margin: 18px 0 8px; }
+nav.toc .toc-title { color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+nav.toc ul { list-style: none; padding-left: 8px; margin: 0; columns: 2; }
+nav.toc a { color: #1f1f1f; text-decoration: none; } nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+footer { text-align: center; color: #808080; font-size: 13px; margin-bottom: 32px; }
+@media (max-width: 700px) { main { padding: 24px 18px; margin: 0; border-radius: 0; } nav.toc ul { columns: 1; } }
+@media print {
+  body { background: #fff; } .bar, footer { display: none; }
+  main { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  h2.new-page { break-before: page; border-top: none; }
+  tr, figure, .callout, pre { break-inside: avoid; } h2, h3 { break-after: avoid; }
+}</style>
+</head>
+<body>
+<div class="bar"><span class="doc">Customer Feedback System - Run Guide</span><a href="index.html">All documents</a><a href="Run-Guide.docx">Word version</a><a href="javascript:window.print()">Print</a></div>
+<main>
+<header class="title"><div class="system">Customer Feedback System</div><h1>Run Guide</h1><div class="subtitle">Install, start and use the system on Windows</div></header>
+<div class="table-wrap"><table><colgroup><col style="width:25.0%"><col style="width:75.0%"></colgroup><thead><tr><th>Item</th><th>Detail</th></tr></thead><tbody><tr><td>Version</td><td>3.0 - short version</td></tr><tr><td>Date</td><td>17 December 2026</td></tr><tr><td>Time needed</td><td>About 20 minutes the first time, under a minute after that</td></tr></tbody></table></div>
+<p>Follow the steps in order. Each step says what to click and what you should see.</p>
+<nav class="toc"><div class="toc-title">Contents</div><ul><li><a href="#1-what-you-need">1. What you need</a></li><li><a href="#2-install-once">2. Install (once)</a></li><li><a href="#3-start-and-stop">3. Start and stop</a></li><li><a href="#4-use-the-app">4. Use the app</a></li><li><a href="#5-check-that-everything-works">5. Check that everything works</a></li><li><a href="#6-settings">6. Settings</a></li><li><a href="#7-if-something-goes-wrong">7. If something goes wrong</a></li></ul></nav>
+<h2 id="1-what-you-need">1. What you need</h2>
+<ul><li>A Windows 10 or 11 PC with 8 GB of memory or more.</li><li>Internet and administrator rights the first time (to install the tools).</li></ul>
+<div class="callout" style="border-left-color:#257DE0;background:#EEF5FD"><p><strong style="color:#257DE0">In simple words:</strong> The system is four small programs - a website and three services - plus one database server (SQL Server Express). install-tools.bat installs everything they need; start.bat runs them.</p></div>
+<figure><a href="images/05-deployment.png" title="Open full size"><img src="images/05-deployment.png" alt="What runs on your computer" width="545"></a><figcaption>What runs on your computer</figcaption></figure>
+<h2 id="2-install-once">2. Install (once)</h2>
+<p>Open <strong>PowerShell</strong> and get the code:</p>
+<pre>git clone -b master https://github.com/nilkanth007/Customer-Feedback-System-.git D:\AI\Customer-Feedback-System</pre>
+<ol><li>Open the folder D:\AI\Customer-Feedback-System and double-click <strong>install-tools.bat</strong>. Click Yes if Windows asks for permission.</li><li>It installs whatever is missing: Git, .NET 10, Node.js and SQL Server Express. This takes a few minutes.</li><li>If it says &quot;Close this window, open a new one and run install-tools.bat again&quot;, do exactly that.</li><li>When it shows <strong>Setup complete</strong>, you are done.</li></ol>
+<h2 id="3-start-and-stop">3. Start and stop</h2>
+<ol><li>Double-click <strong>start.bat</strong>. Keep the black window open.</li><li>Wait about a minute. The first start also creates the databases and 200 demo feedback entries.</li><li>The browser opens at <strong>http://localhost:18080</strong> by itself.</li></ol>
+<div class="table-wrap"><table><colgroup><col style="width:23.1%"><col style="width:50.0%"><col style="width:26.9%"></colgroup><thead><tr><th>Role</th><th>Email</th><th>Password</th></tr></thead><tbody><tr><td>Store manager</td><td>manager@cfs.local</td><td>Manager@12345</td></tr><tr><td>Admin</td><td>admin@cfs.local</td><td>Admin@12345</td></tr><tr><td>Customer</td><td>customer@cfs.local (or register a new one)</td><td>Customer@12345</td></tr></tbody></table></div>
+<div class="table-wrap"><table><colgroup><col style="width:36.7%"><col style="width:63.3%"></colgroup><thead><tr><th>To...</th><th>Do this</th></tr></thead><tbody><tr><td>Stop</td><td>Press <strong>Ctrl+C</strong> in the start.bat window. Your data is kept.</td></tr><tr><td>Stop after closing the window by mistake</td><td>Double-click <strong>stop.bat</strong></td></tr><tr><td>Start again with fresh demo data</td><td>Run <strong>stop.bat --reset</strong>, then start.bat</td></tr><tr><td>Get the latest code</td><td>Run <code>git pull</code> in the project folder, then start.bat</td></tr></tbody></table></div>
+<h2 id="4-use-the-app">4. Use the app</h2>
+<h3 id="customer-give-feedback">Customer: give feedback</h3>
+<ol><li>Sign in as a customer (or click <strong>Create account</strong>).</li><li>Pick the stars, the store and where you shopped. A rating of 1 or 2 stars needs a short comment.</li><li>Click <strong>Submit feedback</strong>. The thank-you page shows the topic and mood the system detected.</li></ol>
+<figure><a href="images/03-feedback-form.png" title="Open full size"><img src="images/03-feedback-form.png" alt="The feedback form" width="638"></a><figcaption>The feedback form</figcaption></figure>
+<figure><a href="images/04-feedback-thanks.png" title="Open full size"><img src="images/04-feedback-thanks.png" alt="Thank-you page with the detected topic and mood" width="511"></a><figcaption>Thank-you page with the detected topic and mood</figcaption></figure>
+<h3 id="store-manager-dashboard-and-all-feedback">Store manager: dashboard and all feedback</h3>
+<p>Sign in as <strong>manager@cfs.local</strong>. The dashboard shows the satisfaction numbers, trends, topics and the stores that need attention. Use the filters at the top to change the period or the store.</p>
+<figure><a href="images/06a-dashboard-kpis.png" title="Open full size"><img src="images/06a-dashboard-kpis.png" alt="The manager dashboard" width="703"></a><figcaption>The manager dashboard</figcaption></figure>
+<p><strong>All feedback</strong> lists every entry. The manager can change the topic of an entry, and the dashboard follows within a few seconds.</p>
+<figure><a href="images/08-manage-feedback.png" title="Open full size"><img src="images/08-manage-feedback.png" alt="All feedback, with filters" width="638"></a><figcaption>All feedback, with filters</figcaption></figure>
+<h2 id="5-check-that-everything-works">5. Check that everything works</h2>
+<div class="table-wrap"><table><colgroup><col style="width:23.3%"><col style="width:76.7%"></colgroup><thead><tr><th>What</th><th>How</th></tr></thead><tbody><tr><td>Message queue</td><td>Double-click <strong>queue-status.bat</strong>. Normally it shows 0 waiting - every message has been delivered.</td></tr><tr><td>Logs</td><td>Open <strong>logs\Feedback.Api.log</strong> (or Identity / Analytics) in Notepad. One line per event.</td></tr><tr><td>Try the APIs</td><td>Open http://localhost:18102/swagger (Feedback), 18101 (Identity) or 18103 (Analytics).</td></tr><tr><td>Run the tests</td><td>Double-click <strong>run-tests.bat</strong>. All tests should pass; the coverage report is in coverage\index.html.</td></tr></tbody></table></div>
+<h2 id="6-settings">6. Settings</h2>
+<p>Settings live in the <strong>.env</strong> file in the project folder. Open it with Notepad. You normally only need these:</p>
+<div class="table-wrap"><table><colgroup><col style="width:34.4%"><col style="width:25.0%"><col style="width:40.6%"></colgroup><thead><tr><th>Setting</th><th>Default</th><th>Change it when...</th></tr></thead><tbody><tr><td>WEB_PORT</td><td>18080</td><td>Another program already uses that port</td></tr><tr><td>IDENTITY_PORT, FEEDBACK_PORT, ANALYTICS_PORT</td><td>18101, 18102, 18103</td><td>Another program already uses one of them</td></tr><tr><td>SQL_SERVER</td><td>empty = found automatically</td><td>Your SQL Server has another name, e.g. localhost or (localdb)\MSSQLLocalDB</td></tr><tr><td>SQL_USER, SQL_PASSWORD</td><td>empty = your Windows login</td><td>You sign in to SQL Server with a username and password</td></tr></tbody></table></div>
+<p>After changing .env, stop the system (Ctrl+C) and run start.bat again.</p>
+<h2 id="7-if-something-goes-wrong">7. If something goes wrong</h2>
+<div class="table-wrap"><table><colgroup><col style="width:36.7%"><col style="width:63.3%"></colgroup><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody><tr><td>&quot;No SQL Server found&quot;</td><td>Run install-tools.bat again, or put your server name in SQL_SERVER in .env.</td></tr><tr><td>&quot;Port 18xxx is already in use&quot;</td><td>Run stop.bat. If that does not help, change that port in .env.</td></tr><tr><td>&quot;... did not become ready&quot;</td><td>Open logs\&lt;that service&gt;.log - the last lines say why. Often SQL Server is not running or your login has no rights.</td></tr><tr><td>&quot;Could not find the '@angular/build:dev-server' builder&quot;</td><td>The website packages are incomplete. In client\feedback-ui delete the node_modules folder, run <code>npm ci</code>, then start.bat.</td></tr><tr><td>&quot;Invalid email or password&quot;</td><td>Check the password. After 5 wrong tries the account is locked for 15 minutes.</td></tr><tr><td>Dashboard does not show new feedback</td><td>Check that all three services said &quot;ready&quot; in the start.bat window, then run queue-status.bat.</td></tr></tbody></table></div>
+</main>
+<footer>Customer Feedback System - Run Guide</footer>
+</body>
+</html>
