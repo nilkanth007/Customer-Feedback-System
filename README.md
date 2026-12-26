@@ -9,11 +9,12 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 | Backend | .NET 10 (LTS), C#, ASP.NET Core, Entity Framework Core 10, FluentValidation, Serilog |
 | Database | Microsoft SQL Server (Express, Developer or LocalDB): one database per service |
 | Messaging | A message queue stored in SQL Server (transactional outbox, retries, dead-lettering) |
-| Caching | In-memory cache (cache-aside, region invalidation) |
+| API gateway | YARP reverse proxy: one entry point, JWT check, rate limiting, CORS |
+| Caching | Redis (Garnet, Microsoft's Redis-compatible server) with an in-memory fallback; cache-aside, region invalidation |
 | Frontend | Angular 22, Angular Material, Chart.js |
 | Quality | xUnit, Moq, Vitest, coverlet, SonarAnalyzer + SonarQube, k6 |
 
-**What you need on your PC:** .NET 10 SDK, Node.js and SQL Server Express. `install-tools.bat` installs all three. There is no Docker, Redis, RabbitMQ or API gateway to install or run.
+**What you need on your PC:** .NET 10 SDK, Node.js and SQL Server Express. `install-tools.bat` installs all three, plus Garnet (the Redis server) as a .NET tool. No Docker, WSL or RabbitMQ is needed.
 
 > **Documents (in `docs/`, as Word files and as web pages - double-click `docs/index.html` to browse them offline):**
 > * [Run Guide](docs/Run-Guide.docx) - install, start, use, test and troubleshoot, step by step with screenshots
@@ -44,20 +45,26 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 
 ```mermaid
 flowchart LR
-    UI["Angular website<br/>localhost:18080"] -->|"/api/auth, /api/users"| ID["Identity API :18101<br/>register · login · refresh · roles"]
-    UI -->|"/api/feedback, /api/stores"| FB["Feedback API :18102<br/>submit · list · categorize"]
-    UI -->|"/api/analytics"| AN["Analytics API :18103<br/>KPIs · trends · breakdowns"]
+    UI["Angular website<br/>localhost:18080"] -->|"/api/..."| GW["API gateway :18100<br/>JWT check · rate limiting · routing"]
+    GW -->|"/api/auth, /api/users"| ID["Identity API :18101<br/>register · login · refresh · roles"]
+    GW -->|"/api/feedback, /api/stores"| FB["Feedback API :18102<br/>submit · list · categorize"]
+    GW -->|"/api/analytics"| AN["Analytics API :18103<br/>KPIs · trends · breakdowns"]
     ID --- IDDB[("CFS_Identity")]
     FB --- FBDB[("CFS_Feedback<br/>+ outbox")]
     AN --- ANDB[("CFS_Analytics<br/>(pre-aggregated)")]
     FB -->|"publish feedback.*<br/>(from the outbox)"| MQ[("CFS_Messaging<br/>message queue")]
     MQ -->|"receive<br/>(idempotent)"| AN
+    ID & FB & AN -.->|cache| RD[("Redis (Garnet)<br/>:18379")]
 ```
 
-All four databases live in one SQL Server instance on your PC. Each service keeps a small in-memory cache and writes structured logs to the console and to `logs/` files.
+All four databases live in one SQL Server instance on your PC. The services share one Redis cache (Garnet) and write structured logs to the console and to `logs/` files.
 
 * **Independent, loosely coupled services.** Each service owns its database and can be deployed on its own. Services never read each other's tables.
-* **Synchronous REST** from the website to each service. The Angular dev server forwards each `/api/...` path to the service that owns it (`client/feedback-ui/proxy.conf.mjs`), so the browser only ever talks to one address. Every service checks the JWT itself.
+* **Synchronous REST** from the website through the **API gateway** to each service. The Angular dev server forwards every `/api/...` call to the gateway (`client/feedback-ui/proxy.conf.mjs`), so the browser only ever talks to one address. The gateway (YARP, `src/Gateway/ApiGateway`):
+  * rejects calls without a valid login token before they reach a service (sign-in and lookups are open);
+  * limits each client to **300 calls a minute**, and **20 a minute** on the sign-in routes (429 Too Many Requests with the standard error body);
+  * sends each path to the service that owns it and reports ready only when all three services answer.
+  Each service still checks the token and role itself (defence in depth).
 * **Asynchronous messaging** between services, through a queue stored in SQL Server (`CFS_Messaging`):
   1. When feedback is submitted, the Feedback service writes the entry **and** a `FeedbackSubmittedEvent` to its outbox table **in one transaction**.
   2. A background dispatcher copies outbox rows into the queue table `messaging.Messages`, one row per subscribed queue (like RabbitMQ bindings). If nobody has subscribed yet (for example Analytics has never started), the publish fails and the outbox retries with exponential back-off, so the event is never dropped.
@@ -77,7 +84,7 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 | File | What it does |
 |---|---|
 | `install-tools.bat` | Run once. Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, **SQL Server 2022 Express** and, optionally, k6. Then restores the .NET packages and installs the Angular packages. If it asks you to reopen the window, run it again. |
-| `start.bat` | Checks that SQL Server is reachable, builds the solution, starts the three services, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** It configures nothing itself: ports and connection strings come from each service's own config files (below). |
+| `start.bat` | Checks that SQL Server is reachable, builds the solution, starts Redis (Garnet), the three services and the gateway, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** It configures nothing itself: ports and connection strings come from each service's own config files (below). |
 | `stop.bat` | Only needed if the `start.bat` window was closed without Ctrl+C: stops any services still running. `stop.bat --reset` also deletes the four `CFS_` databases named in the services' config, so the next start begins with fresh demo data. |
 | `queue-status.bat` | Shows what is waiting in the message queue (normally nothing) and any dead-lettered messages. Handy for the resilience demo. |
 | `run-tests.bat` | Runs all .NET and Angular tests with coverage. The backend report is in `coverage\index.html`. |
@@ -89,16 +96,21 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 | Database connection | `src\Services\<Service>\<Service>.Api\appsettings.Development.json` → `ConnectionStrings` (Identity: `IdentityDb`, Feedback: `FeedbackDb`, Analytics: `AnalyticsDb`) | `Server=localhost\SQLEXPRESS;...;Trusted_Connection=True` (your Windows login) |
 | Message queue connection | `Feedback.Api` and `Analytics.Api` `appsettings.Development.json` → `Messaging:ConnectionString` (keep both the same) | database `CFS_Messaging` on the same server |
 | Service port | `src\Services\<Service>\<Service>.Api\Properties\launchSettings.json` → `applicationUrl` | Identity 18101, Feedback 18102, Analytics 18103 |
+| Gateway port | `src\Gateway\ApiGateway\Properties\launchSettings.json` → `applicationUrl` | 18100 |
+| Where the gateway sends each path | `src\Gateway\ApiGateway\appsettings.Development.json` → `ReverseProxy:Clusters` (must match the service ports; `start.bat` checks) | 18101, 18102, 18103 |
+| Gateway rate limits | `src\Gateway\ApiGateway\appsettings.json` → `RateLimiting` | 300 calls/min per client, 20/min for sign-in |
+| Redis (Garnet) | each service's `appsettings.Development.json` → `Redis` (`Enabled`, `ConnectionString`) | `localhost:18379`; `start.bat` starts Garnet on that port |
 | Website port | `client\feedback-ui\angular.json` → `serve` → `options` → `port` | 18080 |
 | Demo logins, sample data, dev keys | `appsettings.Development.json` (`Seed`, `Jwt`, `Encryption`) | see *Using the application* |
 
 * **Another SQL Server** (for example LocalDB): change `Server=` in the five connection strings, e.g. `Server=(localdb)\\MSSQLLocalDB` (in JSON a backslash is written twice). For a SQL login, replace `Trusted_Connection=True` with `User Id=...;Password=...`.
 * The ports are deliberately non-default, so they don't clash with IIS or another Angular app. If one is taken, `start.bat` names the file to change.
 * Running a service from Visual Studio (F5) uses exactly the same files, so it gets the same port and database as `start.bat`.
+* **If Redis is not running**, nothing breaks: a service that can't reach it at startup uses its own in-memory cache, and one that loses it later reads from the database. `/health/ready` then shows `redis: Degraded`.
 * The `Jwt:SigningKey` must be the same in all three services, or sign-ins are rejected.
 * The databases `CFS_Identity`, `CFS_Feedback`, `CFS_Analytics` and `CFS_Messaging` are created automatically on first start.
 
-**Logs.** Each service writes to `logs\<Service>.log` (readable lines) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
+**Logs.** Each service and the gateway write to `logs\<Name>.log` (readable lines; Garnet to `logs\Garnet.log`) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
 
 ### macOS / Linux
 
@@ -128,7 +140,7 @@ Self-registration always creates a **Customer**. Staff roles are granted by an a
 
 ## API overview
 
-The website calls these through its own address (`http://localhost:18080/api/...`); each service also answers directly on its port and shows its endpoints at `/swagger`. Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
+The website calls these through its own address (`http://localhost:18080/api/...`), which forwards them to the API gateway (`http://localhost:18100`); each service also answers directly on its port and shows its endpoints at `/swagger`. Errors use RFC 7807 `application/problem+json` with `errorCode`, `traceId`, `correlationId` and, for validation, a per-field `errors` object.
 
 | Method & path | Who | Purpose |
 |---|---|---|
@@ -180,11 +192,11 @@ Three services, each with its own database. Synchronous REST between the website
   * Unique indexes for email hash, refresh token hash, store code and aggregate keys.
 * **Queries**: `AsNoTracking` reads, projections straight to DTOs (no `SELECT *`, no N+1), `GROUP BY` in SQL for category totals, server-side paging with capped page sizes.
 * **Pre-aggregation**: reporting tables are updated incrementally by events, so dashboard cost does not grow with the amount of feedback.
-* **Caching** (in memory, behind `ICacheService`):
-  * Dashboard results, the store list and keyword rules use a cache-aside pattern.
+* **Caching** (Redis via Garnet, behind `ICacheService`):
+  * Dashboard results, the store list and keyword rules use a cache-aside pattern, with keys prefixed per service (`cfs:feedback:`, `cfs:analytics:`, ...).
   * A *region version* key lets one event invalidate every cached report.
-  * A shared cache (Redis or SQL Server) can be plugged in later by changing one line in `CachingExtensions`.
-* **Load test**: k6 with p95 thresholds. Results are in [tests/load/README.md](tests/load/README.md) (p95 20 ms, 0 errors at 20 concurrent customers + 5 managers on a single 4-vCPU development machine).
+  * Several copies of a service share the same cache. If Redis is unreachable, the service falls back to an in-memory cache or the database instead of failing.
+* **Load test**: k6 with p95 thresholds. Results are in [tests/load/README.md](tests/load/README.md) (p95 15 ms, 0 errors at 20 concurrent customers + 5 managers on a single 4-vCPU development machine).
 
 ### Data validation and sanitization
 * **Server**: FluentValidation validators for every request DTO, run automatically by a global action filter. They cover lengths, ranges, enums, email format, the strong-password policy, date windows, filter consistency and a "comment required for ratings ≤ 2" rule. Domain entities also guard their own invariants (422 on violation). `[JsonRequired]` prevents under-posting of value types.
@@ -209,8 +221,8 @@ Three services, each with its own database. Synchronous REST between the website
 * Angular's error interceptor turns responses into `ApiError` and shows a notification (with the correlation reference) for network, 5xx, 403 and 429 errors.
 
 ### Unit testing
-* **Backend**: 273 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
-  * **96.5% line and 85.9% branch coverage** (generated EF migrations and composition roots excluded).
+* **Backend**: 289 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
+  * **96.3% line and 85.9% branch coverage** (generated EF migrations and composition roots excluded).
   * Message-queue tests (publish, fan-out, retry, dead-letter, health) run against a real SQL Server when `CFS_TEST_SQLSERVER` is set. `run-tests.bat` sets it when it finds SQL Server Express or LocalDB, and CI sets it.
 * **Frontend**: 29 Vitest tests covering the auth service, interceptors (token refresh), guards, validators, the star-rating control, the feedback form and KPI logic.
 
@@ -218,7 +230,9 @@ Three services, each with its own database. Synchronous REST between the website
 * **JWT** (HS256) access tokens valid for 15 minutes, with rotating refresh tokens. Only SHA-256 hashes of refresh tokens are stored, and reuse detection revokes every session for that user.
 * **Role-based access control** with roles Customer, StoreManager and Admin, enforced by named policies in every service and by Angular route guards.
 * **Passwords**: PBKDF2 hashing (ASP.NET Core Identity hasher). Accounts lock for 15 minutes after 5 failed logins. Unknown emails take the same time as known ones, so response timing doesn't reveal which emails exist.
-* **Rate limiting**: register, login and refresh allow 10 calls per minute per client IP, against password guessing.
+* **Rate limiting** in two layers:
+  * Gateway: 300 calls per minute per client IP overall, 20 per minute on the sign-in routes.
+  * Identity service: 10 sign-in calls per minute per client IP, against password guessing.
 * **Personal data encrypted at rest**: email and full name are encrypted with ASP.NET Core Data Protection (AES-256 + HMAC), with the key ring stored in the database. Lookups use a keyed HMAC-SHA256 email hash.
 * **Headers**: security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) on every API response and no `Server` header. The website and the APIs share one origin, so no CORS opening is needed.
 
@@ -285,11 +299,12 @@ k6 run tests/load/load-test.js                           # load test against the
 
 | Test project | Scope |
 |---|---|
-| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, cache service, exception mapping, middleware, validation filter, SQL Server message queue (real database) |
+| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, cache service, Redis cache and fallback (real Garnet/Redis when `CFS_TEST_REDIS` is set), exception mapping, middleware, validation filter, SQL Server message queue (real database) |
 | `Identity.UnitTests` | Auth flows (lockout, refresh rotation, reuse detection), user admin, validators, JWT, hashing, field encryption, repositories, seeding |
 | `Feedback.UnitTests` | Categorizer, sentiment analyzer, domain rules, service logic, outbox dispatcher, repository filters, seeding, validators |
 | `Analytics.UnitTests` | KPI math, trend bucketing, consumers (idempotency, re-categorization), query service + cache invalidation |
 | `*.IntegrationTests` | Real HTTP pipeline per service: auth/roles (401/403), validation (400 ProblemDetails), rate limiting (429), happy paths |
+| `Gateway.IntegrationTests` | Gateway: login required on protected routes, forged tokens rejected, open sign-in and lookups, sign-in and overall rate limits (429), readiness |
 
 ---
 
@@ -314,7 +329,8 @@ k6 run tests/load/load-test.js                           # load test against the
 │   ├── BuildingBlocks
 │   │   ├── BuildingBlocks.Domain        Entity base, DomainException
 │   │   ├── BuildingBlocks.Contracts     Integration events shared through the message queue
-│   │   └── BuildingBlocks.Common        Logging, errors, JWT/RBAC, cache, SQL Server message queue, validation, sanitization, config encryption
+│   │   └── BuildingBlocks.Common        Logging, errors, JWT/RBAC, Redis cache, SQL Server message queue, validation, sanitization, config encryption
+│   ├── Gateway/ApiGateway               YARP API gateway (routing, JWT check, rate limiting)
 │   └── Services
 │       ├── Identity/{Domain,Application,Infrastructure,Api}
 │       ├── Feedback/{Domain,Application,Infrastructure,Api}
@@ -331,10 +347,10 @@ k6 run tests/load/load-test.js                           # load test against the
 
 ## Design decisions and trade-offs
 
-* **Kept simple on purpose: no Docker, Redis, RabbitMQ or API gateway.** For a three-service app on one machine they add installs and moving parts without changing what the app does. Each one sits behind an interface or a single setting, so it can come back when the system grows:
+* **No Docker or RabbitMQ; Redis through Garnet.** Everything runs directly on a Windows PC:
   * **Queue in SQL Server instead of RabbitMQ.** Same guarantees for this load (durable, retried, dead-lettered, survives a service being down); about 1 second of delay because the consumer polls. RabbitMQ or Azure Service Bus would replace `SqlServerEventBus` and `SqlServerQueueConsumerService`.
-  * **In-memory cache instead of Redis.** Each service caches for itself. With several copies of a service, a shared cache would keep them in step.
-  * **No API gateway.** Each service checks the JWT itself and the website reaches each service through its dev-server proxy. With many services or public clients, a gateway (YARP) would centralise routing, rate limits and CORS.
+  * **Garnet as the Redis server.** Redis has no official Windows version; Garnet (from Microsoft Research) speaks the Redis protocol, installs as a .NET tool and works with the standard `Microsoft.Extensions.Caching.StackExchangeRedis` client. In production any Redis (for example Azure Cache for Redis) works with only a connection-string change.
+  * **API gateway (YARP)** gives one entry point with the login check and rate limits in one place; each service still checks the token and role itself.
 * **No MediatR / MassTransit.** Both moved to commercial licenses in 2025-2026. Use cases are plain application services (still CQRS-style: commands and queries are separate methods with separate DTOs). Messaging uses a small, well-tested outbox and consumer instead of a framework.
 * **Rule-based categorization and lexicon sentiment.** They are deterministic, explainable and configurable from the database. Both sit behind strategy interfaces (`IFeedbackCategorizer`, `ISentimentAnalyzer`), so an ML or LLM classifier can replace them without touching callers. Managers can override any category; the override is published as an event and the reports follow.
 * **Analytics reads only its own pre-aggregated data.** It stays fast and keeps working when the Feedback service is down. The cost is eventual consistency: the dashboard updates a second or two after a submission.
