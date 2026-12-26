@@ -19,6 +19,7 @@ public class ApiFactory<TProgram> : WebApplicationFactory<TProgram>
         ["Database:Provider"] = "InMemory",
         ["Database:SeedData"] = "true",
         ["Messaging:Enabled"] = "false",
+        ["Redis:Enabled"] = "false",
         ["Jwt:Issuer"] = Issuer,
         ["Jwt:Audience"] = Audience,
         ["Jwt:SigningKey"] = SigningKey,

@@ -4,7 +4,8 @@ rem  Customer Feedback System - install prerequisites and project dependencies
 rem
 rem  Installs (with winget, only what is missing):
 rem    Git, .NET 10 SDK, Node.js LTS, SQL Server Express   (k6 optional)
-rem  Then restores the .NET tools/packages and the Angular npm packages.
+rem  Then restores the .NET tools (including Garnet, the Redis-compatible cache
+rem  server) and packages, and the Angular npm packages.
 rem
 rem  Usage:  double-click, or run  install-tools.bat  from a terminal.
 rem ============================================================================
@@ -45,7 +46,7 @@ echo  Setting up the project...
 
 where dotnet >nul 2>&1
 if errorlevel 1 goto :reopen
-echo   [..] Restoring .NET tools and packages
+echo   [..] Restoring .NET tools (dotnet-ef, Garnet for Redis) and packages - Garnet is a large download
 dotnet tool restore
 if errorlevel 1 goto :setup_failed
 dotnet restore CustomerFeedbackSystem.sln

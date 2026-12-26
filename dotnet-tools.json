@@ -15,6 +15,13 @@
         "reportgenerator"
       ],
       "rollForward": false
+    },
+    "garnet-server": {
+      "version": "2.2.14",
+      "commands": [
+        "garnet-server"
+      ],
+      "rollForward": false
     }
   }
 }

@@ -1,7 +1,8 @@
 @echo off
 rem ============================================================================
 rem  Customer Feedback System - start everything on this computer
-rem    3 microservices (Identity, Feedback, Analytics) + the website
+rem    Redis (Garnet), 3 microservices (Identity, Feedback, Analytics),
+rem    the API gateway and the website
 rem  Needs: .NET 10 SDK, Node.js and SQL Server (run install-tools.bat once).
 rem  Ports and database connections come from each microservice's own config:
 rem    Properties\launchSettings.json and appsettings.Development.json.

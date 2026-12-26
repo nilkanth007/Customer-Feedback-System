@@ -1,7 +1,9 @@
-# Runs the whole system on this computer: three .NET microservices and the Angular website. Started by start.bat.
-# Nothing is configured here - every setting comes from the microservices' own config files:
-#   ports              Properties/launchSettings.json of each service, and client/feedback-ui/angular.json
-#   connection strings appsettings.Development.json of each service
+# Runs the whole system on this computer: Redis (Garnet), three .NET microservices, the API gateway and the
+# Angular website. Started by start.bat.
+# Nothing is configured here - every setting comes from the projects' own config files:
+#   ports              Properties/launchSettings.json of each service and the gateway, and client/feedback-ui/angular.json
+#   connection strings appsettings.Development.json of each service (database, message queue, Redis)
+#   gateway routes     src/Gateway/ApiGateway/appsettings.Development.json
 # Press Ctrl+C to stop everything.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # no download progress bars from the health checks
@@ -16,6 +18,17 @@ foreach ($owner in $portOwners) {
   $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $owner.Port)
   try { $listener.Start(); $listener.Stop() }
   catch { throw "Port $($owner.Port) is already in use. Run stop.bat if an earlier run is still active, or change the port in $($owner.Where)." }
+}
+
+# ---- The gateway must send each request to the port its service really uses --------------------
+$clusterServices = @{ identity = 'Identity.Api'; feedback = 'Feedback.Api'; analytics = 'Analytics.Api' }
+foreach ($cluster in $gateway.Settings.ReverseProxy.Clusters.PSObject.Properties) {
+  $target = $services | Where-Object { $_.Name -eq $clusterServices[$cluster.Name] }
+  if (-not $target) { continue }
+  $address = "$(@($cluster.Value.Destinations.PSObject.Properties)[0].Value.Address)"
+  if ($address -notmatch ':(\d+)/?$' -or [int]$Matches[1] -ne $target.Port) {
+    throw "The gateway sends $($cluster.Name) requests to '$address' ($($gateway.SettingsFile)), but $($target.Name) runs on port $($target.Port) ($($target.Dir)/Properties/launchSettings.json). Make the two match."
+  }
 }
 
 # ---- Make sure SQL Server is running and reachable ---------------------------------------------
@@ -61,10 +74,49 @@ Write-Host 'Building the .NET solution...'
 dotnet build CustomerFeedbackSystem.sln --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed - see the errors above.' }
 
-# ---- Start the three microservices --------------------------------------------------------------
 New-Item -ItemType Directory -Force logs | Out-Null
-$env:ASPNETCORE_ENVIRONMENT = 'Development'   # each service reads its appsettings.Development.json
 $processes = @()
+
+# ---- Start Redis (Garnet) when the services use one on this PC and it is not running yet ----------
+function Test-PortOpen([string]$hostName, [int]$port) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try { return $client.ConnectAsync($hostName, $port).Wait(500) -and $client.Connected } catch { return $false } finally { $client.Dispose() }
+}
+# Garnet is a local .NET tool (dotnet-tools.json). Its program is run directly, so stopping it really stops it.
+function Find-GarnetServer {
+  $version = (Read-JsonFile 'dotnet-tools.json').tools.'garnet-server'.version
+  $packages = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
+  if (-not $packages) { $packages = Join-Path $HOME '.nuget/packages' }
+  $folder = Join-Path $packages "garnet-server/$version"
+  if (-not (Test-Path $folder)) { dotnet tool restore | Out-Null }   # downloads it the first time
+  if (-not (Test-Path $folder)) { return $null }
+  return (Get-ChildItem $folder -Recurse -Filter GarnetServer.dll | Select-Object -First 1).FullName
+}
+$redisStatus = 'off (the services use their in-memory cache)'
+foreach ($redis in $redisEndpoints) {
+  $redisStatus = "$($redis.Host):$($redis.Port)"
+  if ($redis.Host -notin @('localhost', '127.0.0.1')) { Write-Host "Using Redis at $redisStatus"; continue }
+  if (Test-PortOpen $redis.Host $redis.Port) { Write-Host "Redis is already running on port $($redis.Port) - using it"; continue }
+  $garnetDll = Find-GarnetServer
+  if (-not $garnetDll) {
+    Write-Warning "Garnet (Redis) is not installed - run install-tools.bat. The services use their in-memory cache for now."
+    $redisStatus = 'not running (the services use their in-memory cache)'
+    continue
+  }
+  Write-Host "Starting Redis (Garnet) on port $($redis.Port) (log: logs\Garnet.log)"
+  $processes += Start-Process dotnet -ArgumentList "`"$garnetDll`" --port $($redis.Port) --bind 127.0.0.1 --memory 256m --index 16m" `
+    -RedirectStandardOutput 'logs/Garnet.log' -RedirectStandardError 'logs/Garnet.err.log' -PassThru -NoNewWindow
+  $deadline = (Get-Date).AddSeconds(20)
+  while (-not (Test-PortOpen $redis.Host $redis.Port) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  if (-not (Test-PortOpen $redis.Host $redis.Port)) {
+    Write-Warning "Garnet did not start (see logs\Garnet.err.log). The services use their in-memory cache."
+    $redisStatus = 'not running (the services use their in-memory cache)'
+  }
+  else { $redisStatus = "Garnet on $($redis.Host):$($redis.Port)" }
+}
+
+# ---- Start the three microservices, then the gateway --------------------------------------------
+$env:ASPNETCORE_ENVIRONMENT = 'Development'   # each program reads its appsettings.Development.json
 foreach ($service in $services) {
   # Running the built program directly does not read launchSettings.json, so pass its address on.
   $env:ASPNETCORE_URLS = "http://localhost:$($service.Port)"
@@ -113,13 +165,15 @@ try {
   $identity = $services | Where-Object { $_.Name -eq 'Identity.Api' }
   Write-Host ''
   Write-Host "  Website   http://localhost:$webPort   (opens automatically)"
-  Write-Host "  APIs      $(($services | ForEach-Object { "http://localhost:$($_.Port)/swagger" }) -join '  ')"
+  Write-Host "  Gateway   http://localhost:$($gateway.Port)   (every /api call goes through it; rate limited)"
+  Write-Host "  Redis     $redisStatus"
+  Write-Host "  APIs      $(($services | Where-Object { $_ -ne $gateway } | ForEach-Object { "http://localhost:$($_.Port)/swagger" }) -join '  ')"
   foreach ($user in @($identity.Settings.Seed.Users)) { Write-Host "  Login     $($user.Email) / $($user.Password)   ($($user.Role))" }
   Write-Host '  Stop      press Ctrl+C in this window'
   Write-Host ''
 
   # ---- Start the website (stays in the foreground) ----------------------------------------------
-  # It reads its own port from angular.json and the services' ports from their launchSettings.json.
+  # It reads its own port from angular.json and the gateway's port from the gateway's launchSettings.json.
   Push-Location client/feedback-ui
   try {
     Install-WebsitePackages

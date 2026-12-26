@@ -7,7 +7,8 @@ namespace BuildingBlocks.Common.Caching;
 
 /// <summary>
 /// <see cref="ICacheService"/> implementation on top of <see cref="IDistributedCache"/>
-/// (an in-memory cache by default). Values are stored as JSON.
+/// (Redis when configured and reachable, otherwise an in-memory cache). Values are stored as JSON;
+/// a cache that stops answering is treated as a miss, so requests fall back to the data source.
 /// </summary>
 public sealed class DistributedCacheService : ICacheService
 {
