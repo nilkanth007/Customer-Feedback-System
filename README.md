@@ -10,11 +10,12 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 | Database | Microsoft SQL Server (Express, Developer or LocalDB): one database per service |
 | Messaging | A message queue stored in SQL Server (transactional outbox, retries, dead-lettering) |
 | API gateway | YARP reverse proxy: one entry point, JWT check, rate limiting, CORS |
-| Caching | Redis (Garnet, Microsoft's Redis-compatible server) with an in-memory fallback; cache-aside, region invalidation |
+| Caching | Redis 7 in Docker (the only thing that runs in Docker) with an in-memory fallback; cache-aside, region invalidation |
+| Reporting API | Read-only GraphQL endpoint on the gateway (HotChocolate) for other systems |
 | Frontend | Angular 22, Angular Material, Chart.js |
 | Quality | xUnit, Moq, Vitest, coverlet, SonarAnalyzer + SonarQube, k6 |
 
-**What you need on your PC:** .NET 10 SDK, Node.js and SQL Server Express. `install-tools.bat` installs all three, plus Garnet (the Redis server) as a .NET tool. No Docker, WSL or RabbitMQ is needed.
+**What you need on your PC:** .NET 10 SDK, Node.js, SQL Server Express and Docker Desktop (only for Redis). `install-tools.bat` installs them all. Without Docker the system still runs, with an in-memory cache instead of Redis.
 
 > **Documents (in `docs/`, as Word files and as web pages - double-click `docs/index.html` to browse them offline):**
 > * [Run Guide](docs/Run-Guide.docx) - install, start, use, test and troubleshoot, step by step with screenshots
@@ -32,12 +33,13 @@ Customers self-register and submit feedback about a store visit. Each entry is *
 2. [Run it locally](#run-it-locally)
 3. [Using the application](#using-the-application)
 4. [API overview](#api-overview)
-5. [How each technical requirement is met](#how-each-technical-requirement-is-met)
-6. [Configuration and secrets](#configuration-and-secrets)
-7. [Testing, coverage and load testing](#testing-coverage-and-load-testing)
-8. [Code quality and SonarQube](#code-quality-and-sonarqube)
-9. [Project structure](#project-structure)
-10. [Design decisions and trade-offs](#design-decisions-and-trade-offs)
+5. [GraphQL API for other systems](#graphql-api-for-other-systems)
+6. [How each technical requirement is met](#how-each-technical-requirement-is-met)
+7. [Configuration and secrets](#configuration-and-secrets)
+8. [Testing, coverage and load testing](#testing-coverage-and-load-testing)
+9. [Code quality and SonarQube](#code-quality-and-sonarqube)
+10. [Project structure](#project-structure)
+11. [Design decisions and trade-offs](#design-decisions-and-trade-offs)
 
 ---
 
@@ -54,10 +56,10 @@ flowchart LR
     AN --- ANDB[("CFS_Analytics<br/>(pre-aggregated)")]
     FB -->|"publish feedback.*<br/>(from the outbox)"| MQ[("CFS_Messaging<br/>message queue")]
     MQ -->|"receive<br/>(idempotent)"| AN
-    ID & FB & AN -.->|cache| RD[("Redis (Garnet)<br/>:18379")]
+    ID & FB & AN -.->|cache| RD[("Redis in Docker<br/>:18379")]
 ```
 
-All four databases live in one SQL Server instance on your PC. The services share one Redis cache (Garnet) and write structured logs to the console and to `logs/` files.
+All four databases live in one SQL Server instance on your PC. The services share one Redis cache (a Docker container) and write structured logs to the console and to `logs/` files.
 
 * **Independent, loosely coupled services.** Each service owns its database and can be deployed on its own. Services never read each other's tables.
 * **Synchronous REST** from the website through the **API gateway** to each service. The Angular dev server forwards every `/api/...` call to the gateway (`client/feedback-ui/proxy.conf.mjs`), so the browser only ever talks to one address. The gateway (YARP, `src/Gateway/ApiGateway`):
@@ -84,7 +86,7 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 | File | What it does |
 |---|---|
 | `install-tools.bat` | Run once. Installs whatever is missing with winget: Git, .NET 10 SDK, Node.js LTS, **SQL Server 2022 Express** and, optionally, k6. Then restores the .NET packages and installs the Angular packages. If it asks you to reopen the window, run it again. |
-| `start.bat` | Checks that SQL Server is reachable, builds the solution, starts Redis (Garnet), the three services and the gateway, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** It configures nothing itself: ports and connection strings come from each service's own config files (below). |
+| `start.bat` | Checks that SQL Server is reachable, builds the solution, starts Redis in Docker (starting Docker Desktop if needed), the three services and the gateway, waits until they are ready and opens http://localhost:18080. The first start creates the databases and 200 demo feedback entries. **Ctrl+C stops everything.** It configures nothing itself: ports and connection strings come from each service's own config files (below). |
 | `stop.bat` | Only needed if the `start.bat` window was closed without Ctrl+C: stops any services still running. `stop.bat --reset` also deletes the four `CFS_` databases named in the services' config, so the next start begins with fresh demo data. |
 | `queue-status.bat` | Shows what is waiting in the message queue (normally nothing) and any dead-lettered messages. Handy for the resilience demo. |
 | `run-tests.bat` | Runs all .NET and Angular tests with coverage. The backend report is in `coverage\index.html`. |
@@ -99,7 +101,7 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 | Gateway port | `src\Gateway\ApiGateway\Properties\launchSettings.json` → `applicationUrl` | 18100 |
 | Where the gateway sends each path | `src\Gateway\ApiGateway\appsettings.Development.json` → `ReverseProxy:Clusters` (must match the service ports; `start.bat` checks) | 18101, 18102, 18103 |
 | Gateway rate limits | `src\Gateway\ApiGateway\appsettings.json` → `RateLimiting` | 300 calls/min per client, 20/min for sign-in |
-| Redis (Garnet) | each service's `appsettings.Development.json` → `Redis` (`Enabled`, `ConnectionString`) | `localhost:18379`; `start.bat` starts Garnet on that port |
+| Redis | each service's `appsettings.Development.json` → `Redis` (`Enabled`, `ConnectionString`) | `localhost:18379`; `start.bat` runs the Redis container (`docker-compose.yml`) on that port |
 | Website port | `client\feedback-ui\angular.json` → `serve` → `options` → `port` | 18080 |
 | Demo logins, sample data, dev keys | `appsettings.Development.json` (`Seed`, `Jwt`, `Encryption`) | see *Using the application* |
 
@@ -110,7 +112,7 @@ Each service follows **Clean Architecture**: `Domain` (entities, invariants) →
 * The `Jwt:SigningKey` must be the same in all three services, or sign-ins are rejected.
 * The databases `CFS_Identity`, `CFS_Feedback`, `CFS_Analytics` and `CFS_Messaging` are created automatically on first start.
 
-**Logs.** Each service and the gateway write to `logs\<Name>.log` (readable lines; Garnet to `logs\Garnet.log`) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
+**Logs.** Each service and the gateway write to `logs\<Name>.log` (readable lines; Redis: `docker logs cfs-redis`) and to `src\Services\<Service>\<Service>.Api\logs\*.json` (structured JSON, one file per day). Every line carries the correlation id of the user action, so searching for it follows one click from the Feedback service into the Analytics service.
 
 ### macOS / Linux
 
@@ -162,6 +164,33 @@ The website calls these through its own address (`http://localhost:18080/api/...
 
 ---
 
+## GraphQL API for other systems
+
+A **read-only** GraphQL endpoint on the gateway lets other systems fetch feedback and dashboard data in one call, choosing exactly the fields they need.
+
+* **Address:** `POST http://localhost:18100/api/graphql` (also reachable as `http://localhost:18080/api/graphql`).
+* **Login:** send `Authorization: Bearer <accessToken>` from `POST /api/auth/login`. Feedback and dashboard data need a **StoreManager** or **Admin** account. Use a dedicated staff account for each system that integrates.
+* **Queries:**
+  * `stores`: the active stores.
+  * `feedback(storeId, category, sentiment, minRating, maxRating, fromUtc, toUtc, page, pageSize)`: entries, newest first (`pageSize` up to 100). The customer's identity is not exposed.
+  * `dashboard(from, to, storeId, granularity)`: KPIs with the change versus the previous period, trend, categories, store ranking and recent negative feedback.
+* **Limits:** the gateway's rate limit applies (300 calls a minute per client). There are no mutations.
+* **Errors** come back in the GraphQL `errors` list with `extensions.code`: `FORBIDDEN` (role not allowed), `BAD_REQUEST`, `AUTH_NOT_AUTHENTICATED`, `SERVICE_UNAVAILABLE`. A call without a token gets HTTP 401.
+
+```powershell
+$login = Invoke-RestMethod -Method Post http://localhost:18100/api/auth/login -ContentType 'application/json' `
+  -Body '{"email":"manager@cfs.local","password":"Manager@12345"}'
+$query = '{ dashboard(granularity: WEEKLY) { summary { current { totalFeedback averageRating csatPercent } } stores { storeName csatPercent } }
+            feedback(sentiment: NEGATIVE, pageSize: 5) { totalCount items { storeName rating category comment createdAtUtc } } }'
+Invoke-RestMethod -Method Post http://localhost:18100/api/graphql -ContentType 'application/json' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } -Body (@{ query = $query } | ConvertTo-Json) |
+  ConvertTo-Json -Depth 8
+```
+
+The code is in `src/Gateway/ApiGateway/GraphQL` (`Query.cs` lists the fields; `ServiceClient.cs` calls the services).
+
+---
+
 ## How each technical requirement is met
 
 ### Microservices
@@ -192,7 +221,7 @@ Three services, each with its own database. Synchronous REST between the website
   * Unique indexes for email hash, refresh token hash, store code and aggregate keys.
 * **Queries**: `AsNoTracking` reads, projections straight to DTOs (no `SELECT *`, no N+1), `GROUP BY` in SQL for category totals, server-side paging with capped page sizes.
 * **Pre-aggregation**: reporting tables are updated incrementally by events, so dashboard cost does not grow with the amount of feedback.
-* **Caching** (Redis via Garnet, behind `ICacheService`):
+* **Caching** (Redis in Docker, behind `ICacheService`):
   * Dashboard results, the store list and keyword rules use a cache-aside pattern, with keys prefixed per service (`cfs:feedback:`, `cfs:analytics:`, ...).
   * A *region version* key lets one event invalidate every cached report.
   * Several copies of a service share the same cache. If Redis is unreachable, the service falls back to an in-memory cache or the database instead of failing.
@@ -221,8 +250,8 @@ Three services, each with its own database. Synchronous REST between the website
 * Angular's error interceptor turns responses into `ApiError` and shows a notification (with the correlation reference) for network, 5xx, 403 and 429 errors.
 
 ### Unit testing
-* **Backend**: 289 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
-  * **96.3% line and 85.9% branch coverage** (generated EF migrations and composition roots excluded).
+* **Backend**: 296 automated tests in xUnit, with Moq for mocks, EF Core InMemory for repositories and `WebApplicationFactory` for API integration tests.
+  * **96.5% line and 84.2% branch coverage** (generated EF migrations and composition roots excluded).
   * Message-queue tests (publish, fan-out, retry, dead-letter, health) run against a real SQL Server when `CFS_TEST_SQLSERVER` is set. `run-tests.bat` sets it when it finds SQL Server Express or LocalDB, and CI sets it.
 * **Frontend**: 29 Vitest tests covering the auth service, interceptors (token refresh), guards, validators, the star-rating control, the feedback form and KPI logic.
 
@@ -299,12 +328,12 @@ k6 run tests/load/load-test.js                           # load test against the
 
 | Test project | Scope |
 |---|---|
-| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, cache service, Redis cache and fallback (real Garnet/Redis when `CFS_TEST_REDIS` is set), exception mapping, middleware, validation filter, SQL Server message queue (real database) |
+| `BuildingBlocks.UnitTests` | Config encryption, sanitizer, cache service, Redis cache and fallback (real Redis when `CFS_TEST_REDIS` is set, e.g. `localhost:18379` after `docker compose up -d redis`), exception mapping, middleware, validation filter, SQL Server message queue (real database) |
 | `Identity.UnitTests` | Auth flows (lockout, refresh rotation, reuse detection), user admin, validators, JWT, hashing, field encryption, repositories, seeding |
 | `Feedback.UnitTests` | Categorizer, sentiment analyzer, domain rules, service logic, outbox dispatcher, repository filters, seeding, validators |
 | `Analytics.UnitTests` | KPI math, trend bucketing, consumers (idempotency, re-categorization), query service + cache invalidation |
 | `*.IntegrationTests` | Real HTTP pipeline per service: auth/roles (401/403), validation (400 ProblemDetails), rate limiting (429), happy paths |
-| `Gateway.IntegrationTests` | Gateway: login required on protected routes, forged tokens rejected, open sign-in and lookups, sign-in and overall rate limits (429), readiness |
+| `Gateway.IntegrationTests` | Gateway: login required on protected routes, forged tokens rejected, open sign-in and lookups, sign-in and overall rate limits (429), readiness; GraphQL: login required, token and filters passed on, data mapped, errors (FORBIDDEN, BAD_REQUEST, SERVICE_UNAVAILABLE) |
 
 ---
 
@@ -347,9 +376,10 @@ k6 run tests/load/load-test.js                           # load test against the
 
 ## Design decisions and trade-offs
 
-* **No Docker or RabbitMQ; Redis through Garnet.** Everything runs directly on a Windows PC:
+* **Docker only for Redis; no RabbitMQ.** Everything else runs directly on a Windows PC:
   * **Queue in SQL Server instead of RabbitMQ.** Same guarantees for this load (durable, retried, dead-lettered, survives a service being down); about 1 second of delay because the consumer polls. RabbitMQ or Azure Service Bus would replace `SqlServerEventBus` and `SqlServerQueueConsumerService`.
-  * **Garnet as the Redis server.** Redis has no official Windows version; Garnet (from Microsoft Research) speaks the Redis protocol, installs as a .NET tool and works with the standard `Microsoft.Extensions.Caching.StackExchangeRedis` client. In production any Redis (for example Azure Cache for Redis) works with only a connection-string change.
+  * **Redis in Docker.** Redis has no official Windows version, so the official `redis:7-alpine` image runs in Docker Desktop (`docker-compose.yml`, cache only: nothing written to disk, 256 MB limit). In production any Redis (for example Azure Cache for Redis) works with only a connection-string change.
+  * **GraphQL on the gateway, not in the services.** Other systems get one flexible read API; the gateway fetches from the services' REST APIs with the caller's token, so database ownership and role checks stay with the services.
   * **API gateway (YARP)** gives one entry point with the login check and rate limits in one place; each service still checks the token and role itself.
 * **No MediatR / MassTransit.** Both moved to commercial licenses in 2025-2026. Use cases are plain application services (still CQRS-style: commands and queries are separate methods with separate DTOs). Messaging uses a small, well-tested outbox and consumer instead of a framework.
 * **Rule-based categorization and lexicon sentiment.** They are deterministic, explainable and configurable from the database. Both sit behind strategy interfaces (`IFeedbackCategorizer`, `ISentimentAnalyzer`), so an ML or LLM classifier can replace them without touching callers. Managers can override any category; the override is published as an event and the reports follow.
