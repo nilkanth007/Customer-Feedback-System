@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using BuildingBlocks.Common.ErrorHandling;
 using BuildingBlocks.Common.Exceptions;
+using ErrorCodes = BuildingBlocks.Common.Exceptions.ErrorCodes;
 using BuildingBlocks.Common.Hosting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 

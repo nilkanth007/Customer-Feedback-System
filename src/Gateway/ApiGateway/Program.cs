@@ -1,4 +1,5 @@
 using ApiGateway;
+using ApiGateway.GraphQL;
 using BuildingBlocks.Common.Configuration;
 using BuildingBlocks.Common.ErrorHandling;
 using BuildingBlocks.Common.Hosting;
@@ -26,6 +27,7 @@ builder.Services.AddSpaCors(builder.Configuration);
 builder.Services.AddGatewayRateLimiting(builder.Configuration);
 builder.Services.AddDownstreamHealthChecks(builder.Configuration);
 builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+builder.Services.AddReportingGraphQL();
 
 var app = builder.Build();
 
@@ -46,5 +48,8 @@ app.UseAuthorization();
 
 app.MapHealthEndpoints();
 app.MapReverseProxy();
+
+// Read-only GraphQL API for other systems; a login token is required (see GraphQL/Query.cs).
+app.MapGraphQL(GraphQLExtensions.Path).RequireAuthorization();
 
 await app.RunAsync();

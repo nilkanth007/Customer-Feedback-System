@@ -1,4 +1,8 @@
 using System.Globalization;
+using ApiGateway.GraphQL;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using IntegrationTests.Common;
@@ -14,11 +18,23 @@ public sealed class GatewayFactory : ApiFactory<Program>
     private const string Unreachable = "http://127.0.0.1:9/";
     private readonly int _globalPermits;
     private readonly int _authPermits;
+    private readonly HttpMessageHandler? _services;
 
-    public GatewayFactory(int globalPermits = 1000, int authPermits = 1000)
+    /// <param name="services">Optional stand-in for the services the GraphQL API reads from.</param>
+    public GatewayFactory(int globalPermits = 1000, int authPermits = 1000, HttpMessageHandler? services = null)
     {
         _globalPermits = globalPermits;
         _authPermits = authPermits;
+        _services = services;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        if (_services is not null)
+        {
+            builder.ConfigureTestServices(s => s.AddHttpClient<ServiceClient>().ConfigurePrimaryHttpMessageHandler(() => _services));
+        }
     }
 
     protected override IDictionary<string, string> Settings => new Dictionary<string, string>
