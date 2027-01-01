@@ -1,4 +1,4 @@
-# Runs the whole system on this computer: Redis (Garnet), three .NET microservices, the API gateway and the
+# Runs the whole system on this computer: Redis (in Docker), three .NET microservices, the API gateway and the
 # Angular website. Started by start.bat.
 # Nothing is configured here - every setting comes from the projects' own config files:
 #   ports              Properties/launchSettings.json of each service and the gateway, and client/feedback-ui/angular.json
@@ -35,7 +35,7 @@ foreach ($cluster in $gateway.Settings.ReverseProxy.Clusters.PSObject.Properties
 function Start-LocalSqlServer([string]$server) {
   if (-not $onWindows) { return }
   if ($server -match '^\(localdb\)\\(.+)$') {
-    if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) { sqllocaldb start $Matches[1] 2>$null | Out-Null }
+    if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) { $ErrorActionPreference = 'Continue'; sqllocaldb start $Matches[1] *> $null }
     return
   }
   $hostPart, $instance = $server.Split('\', 2)
@@ -77,42 +77,57 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed - see the errors above.' }
 New-Item -ItemType Directory -Force logs | Out-Null
 $processes = @()
 
-# ---- Start Redis (Garnet) when the services use one on this PC and it is not running yet ----------
+# ---- Start Redis in Docker when the services use one on this PC and it is not running yet ---------
 function Test-PortOpen([string]$hostName, [int]$port) {
   $client = New-Object System.Net.Sockets.TcpClient
   try { return $client.ConnectAsync($hostName, $port).Wait(500) -and $client.Connected } catch { return $false } finally { $client.Dispose() }
 }
-# Garnet is a local .NET tool (dotnet-tools.json). Its program is run directly, so stopping it really stops it.
-function Find-GarnetServer {
-  $version = (Read-JsonFile 'dotnet-tools.json').tools.'garnet-server'.version
-  $packages = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
-  if (-not $packages) { $packages = Join-Path $HOME '.nuget/packages' }
-  $folder = Join-Path $packages "garnet-server/$version"
-  if (-not (Test-Path $folder)) { dotnet tool restore | Out-Null }   # downloads it the first time
-  if (-not (Test-Path $folder)) { return $null }
-  return (Get-ChildItem $folder -Recurse -Filter GarnetServer.dll | Select-Object -First 1).FullName
+# Docker writes progress to stderr; Windows PowerShell would treat that as an error under 'Stop', so relax it here.
+function Invoke-Docker([string[]]$arguments, [switch]$Quiet) {
+  $ErrorActionPreference = 'Continue'
+  if ($Quiet) { & docker @arguments *> $null } else { & docker @arguments }
+  return $LASTEXITCODE -eq 0
 }
+function Test-DockerReady {
+  if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
+  return (Invoke-Docker @('info') -Quiet)
+}
+function Start-DockerDesktop {
+  if (-not $onWindows) { return $false }
+  $exe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+  if (-not (Test-Path $exe)) { return $false }
+  Write-Host 'Starting Docker Desktop for Redis (this can take a minute)...'
+  Start-Process $exe
+  $deadline = (Get-Date).AddMinutes(2)
+  while ((Get-Date) -lt $deadline) {
+    if (Test-DockerReady) { return $true }
+    Start-Sleep -Seconds 3
+  }
+  return $false
+}
+
 $redisStatus = 'off (the services use their in-memory cache)'
+$startedRedis = $false
+$noRedis = 'not running (the services use their in-memory cache)'
 foreach ($redis in $redisEndpoints) {
   $redisStatus = "$($redis.Host):$($redis.Port)"
   if ($redis.Host -notin @('localhost', '127.0.0.1')) { Write-Host "Using Redis at $redisStatus"; continue }
   if (Test-PortOpen $redis.Host $redis.Port) { Write-Host "Redis is already running on port $($redis.Port) - using it"; continue }
-  $garnetDll = Find-GarnetServer
-  if (-not $garnetDll) {
-    Write-Warning "Garnet (Redis) is not installed - run install-tools.bat. The services use their in-memory cache for now."
-    $redisStatus = 'not running (the services use their in-memory cache)'
-    continue
+  if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Write-Warning 'Docker Desktop is not installed, so Redis cannot start - run install-tools.bat. The services use their in-memory cache for now.'
+    $redisStatus = $noRedis; continue
   }
-  Write-Host "Starting Redis (Garnet) on port $($redis.Port) (log: logs\Garnet.log)"
-  $processes += Start-Process dotnet -ArgumentList "`"$garnetDll`" --port $($redis.Port) --bind 127.0.0.1 --memory 256m --index 16m" `
-    -RedirectStandardOutput 'logs/Garnet.log' -RedirectStandardError 'logs/Garnet.err.log' -PassThru -NoNewWindow
-  $deadline = (Get-Date).AddSeconds(20)
+  if (-not (Test-DockerReady) -and -not (Start-DockerDesktop)) {
+    Write-Warning 'Docker Desktop is not running, so Redis cannot start - start Docker Desktop and run start.bat again. The services use their in-memory cache for now.'
+    $redisStatus = $noRedis; continue
+  }
+  Write-Host "Starting Redis in Docker on port $($redis.Port) (container cfs-redis; the first time downloads the image)"
+  $env:REDIS_PORT = "$($redis.Port)"
+  if (Invoke-Docker @('compose', 'up', '-d', 'redis')) { $startedRedis = $true }
+  $deadline = (Get-Date).AddSeconds(30)
   while (-not (Test-PortOpen $redis.Host $redis.Port) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-  if (-not (Test-PortOpen $redis.Host $redis.Port)) {
-    Write-Warning "Garnet did not start (see logs\Garnet.err.log). The services use their in-memory cache."
-    $redisStatus = 'not running (the services use their in-memory cache)'
-  }
-  else { $redisStatus = "Garnet on $($redis.Host):$($redis.Port)" }
+  if (Test-PortOpen $redis.Host $redis.Port) { $redisStatus = "Redis in Docker on $($redis.Host):$($redis.Port)" }
+  else { Write-Warning 'Redis did not start in Docker (see the messages above). The services use their in-memory cache.'; $redisStatus = $noRedis }
 }
 
 # ---- Start the three microservices, then the gateway --------------------------------------------
@@ -130,6 +145,7 @@ $processes.Id | Set-Content logs/pids.txt
 
 function Stop-Services {
   foreach ($process in $processes) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+  if ($startedRedis) { [void](Invoke-Docker @('compose', 'stop', 'redis') -Quiet) }
   Remove-Item logs/pids.txt -ErrorAction SilentlyContinue
 }
 

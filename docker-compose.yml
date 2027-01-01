@@ -1,0 +1,19 @@
+# Redis cache for the Customer Feedback System. Only Redis runs in Docker; everything else runs directly on your PC.
+# start.bat runs "docker compose up -d redis" with REDIS_PORT taken from the services' Redis connection string
+# (appsettings.Development.json > Redis > ConnectionString, default localhost:18379) and stops it on Ctrl+C.
+# By hand:  docker compose up -d redis     docker compose stop redis
+name: cfs
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: cfs-redis
+    # A cache only: nothing is written to disk, and the oldest entries make room when 256 MB is used.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["127.0.0.1:${REDIS_PORT:-18379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: "no"

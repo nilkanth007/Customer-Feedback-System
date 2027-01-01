@@ -11,7 +11,7 @@ using StackExchange.Redis;
 
 namespace BuildingBlocks.UnitTests;
 
-/// <summary>Runs only when a Redis server is available: set CFS_TEST_REDIS, e.g. localhost:18379 (Garnet or Redis).</summary>
+/// <summary>Runs only when a Redis server is available: set CFS_TEST_REDIS, e.g. localhost:18379 (docker compose up -d redis).</summary>
 public sealed class RedisFactAttribute : FactAttribute
 {
     public RedisFactAttribute()
@@ -37,7 +37,7 @@ public sealed class RedisCachingTests
     /// <summary>Fails with a clear message when CFS_TEST_REDIS is set but nothing answers there.</summary>
     private static void AssertRedisConnected(ServiceProvider provider) =>
         Assert.True(provider.GetService<IConnectionMultiplexer>() is not null,
-            $"No Redis server answered at {Environment.GetEnvironmentVariable("CFS_TEST_REDIS")} (CFS_TEST_REDIS). Start Garnet or Redis there, or unset the variable.");
+            $"No Redis server answered at {Environment.GetEnvironmentVariable("CFS_TEST_REDIS")} (CFS_TEST_REDIS). Start Redis there (docker compose up -d redis), or unset the variable.");
 
     private static async Task<int> CountFactoryCalls(ICacheService cache, string key, int reads, string? region = null)
     {

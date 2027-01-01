@@ -4,8 +4,8 @@ rem  Customer Feedback System - install prerequisites and project dependencies
 rem
 rem  Installs (with winget, only what is missing):
 rem    Git, .NET 10 SDK, Node.js LTS, SQL Server Express   (k6 optional)
-rem  Then restores the .NET tools (including Garnet, the Redis-compatible cache
-rem  server) and packages, and the Angular npm packages.
+rem  Then restores the .NET tools and packages and the Angular npm packages.
+rem  Docker Desktop is only used to run Redis (the cache).
 rem
 rem  Usage:  double-click, or run  install-tools.bat  from a terminal.
 rem ============================================================================
@@ -29,6 +29,7 @@ call :ensure_tool git Git.Git "Git"
 call :ensure_dotnet
 call :ensure_node
 call :ensure_sqlserver
+call :ensure_docker
 
 echo.
 choice /c YN /n /m "  Also install k6 for load testing? [Y/N] "
@@ -37,7 +38,7 @@ call :ensure_tool k6 GrafanaLabs.k6 "k6"
 :after_k6
 
 rem Make freshly installed tools usable in this window without reopening it.
-set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%ProgramFiles%\dotnet;%ProgramFiles%\nodejs;%ProgramFiles%\k6"
+set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%ProgramFiles%\dotnet;%ProgramFiles%\nodejs;%ProgramFiles%\Docker\Docker\resources\bin;%ProgramFiles%\k6"
 
 if "%FAILED%"=="1" goto :install_failed
 
@@ -46,7 +47,7 @@ echo  Setting up the project...
 
 where dotnet >nul 2>&1
 if errorlevel 1 goto :reopen
-echo   [..] Restoring .NET tools (dotnet-ef, Garnet for Redis) and packages - Garnet is a large download
+echo   [..] Restoring .NET tools and packages
 dotnet tool restore
 if errorlevel 1 goto :setup_failed
 dotnet restore CustomerFeedbackSystem.sln
@@ -70,6 +71,7 @@ echo     start.bat       - start the system and open http://localhost:18080
 echo     run-tests.bat   - run all tests
 echo     stop.bat        - stop the services if start.bat was closed without Ctrl+C
 echo     queue-status.bat - show what is waiting in the message queue
+echo     Redis runs in Docker: keep Docker Desktop installed; start.bat starts it.
 echo     Database connection: appsettings.Development.json of each service.
 echo     Ports: Properties\launchSettings.json of each service.
 echo  ==========================================
@@ -124,6 +126,28 @@ if errorlevel 1 (
   set "FAILED=1"
   exit /b 1
 )
+set "INSTALLED=1"
+exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem  :ensure_docker - Docker Desktop runs Redis. Not fatal: without it the
+rem  services use an in-memory cache.
+rem ---------------------------------------------------------------------------
+:ensure_docker
+where docker >nul 2>&1
+if not errorlevel 1 (
+  echo   [ok] Docker Desktop is installed ^(runs Redis^)
+  exit /b 0
+)
+echo   [..] Installing Docker Desktop ^(runs Redis; Windows asks for permission^)
+winget install --id Docker.DockerDesktop --exact --silent --accept-package-agreements --accept-source-agreements
+if errorlevel 1 (
+  echo   [!!] Could not install Docker Desktop. The system still works, with an
+  echo        in-memory cache instead of Redis. Get it from https://www.docker.com/products/docker-desktop
+  exit /b 0
+)
+echo   [ok] Docker Desktop installed. Start it once from the Start menu; it may ask to
+echo        update WSL or restart Windows.
 set "INSTALLED=1"
 exit /b 0
 

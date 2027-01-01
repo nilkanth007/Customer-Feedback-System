@@ -18,6 +18,13 @@ if ($env:OS -eq 'Windows_NT') {
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $stopped++ }
 }
 Write-Host "Stopped $stopped process(es)."
+# Redis runs in Docker (docker-compose.yml). --reset also removes its container.
+if (Get-Command docker -ErrorAction SilentlyContinue) {
+  $ErrorActionPreference = 'Continue'
+  if ($Reset) { docker compose down *> $null } else { docker compose stop redis *> $null }
+  if ($LASTEXITCODE -eq 0) { Write-Host 'Stopped the Redis container.' }
+  $ErrorActionPreference = 'Stop'
+}
 
 if (-not $Reset) {
   Write-Host 'Your data stays in SQL Server. Use "stop.bat --reset" to delete it and start fresh.'

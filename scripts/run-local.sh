@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macOS/Linux version of start.bat: runs Redis (Garnet), the three .NET microservices, the API gateway and
+# macOS/Linux version of start.bat: runs Redis (in Docker), the three .NET microservices, the API gateway and
 # the Angular website locally. Every setting comes from the projects' own config files:
 #   ports              Properties/launchSettings.json of each service and of src/Gateway/ApiGateway, client/feedback-ui/angular.json
 #   connection strings src/Services/<Service>/<Service>.Api/appsettings.Development.json (database, queue, Redis)
@@ -16,24 +16,21 @@ dotnet build CustomerFeedbackSystem.sln --nologo -v quiet
 
 export ASPNETCORE_ENVIRONMENT=Development   # each service reads its appsettings.Development.json
 pids=()
-stop_all() { echo; echo "Stopping..."; for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }
+stop_all() { echo; echo "Stopping..."; for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; [ "${started_redis:-0}" = 1 ] && docker compose stop redis >/dev/null 2>&1; true; }
 trap stop_all EXIT INT TERM
 mkdir -p logs
 
-# Redis: start Garnet (a local .NET tool) on the port in the Feedback service's Redis connection string,
-# unless something already listens there. Without it the services use their in-memory cache.
+# Redis: start the Redis container (docker-compose.yml) on the port in the Feedback service's Redis connection
+# string, unless something already listens there. Without Docker the services use their in-memory cache.
 redis_port=$(grep -A3 '"Redis"' src/Services/Feedback/Feedback.Api/appsettings.Development.json | grep -o 'localhost:[0-9]*' | head -1 | cut -d: -f2)
+started_redis=0
 if [ -n "$redis_port" ] && ! (exec 3<>"/dev/tcp/127.0.0.1/$redis_port") 2>/dev/null; then
-  dotnet tool restore >/dev/null
-  garnet_version=$(grep -A1 '"garnet-server"' dotnet-tools.json | grep -o '[0-9][0-9.]*')
-  garnet_dll=$(find "${NUGET_PACKAGES:-$HOME/.nuget/packages}/garnet-server/$garnet_version" -name GarnetServer.dll 2>/dev/null | head -1)
-  if [ -n "$garnet_dll" ]; then
-    echo "Starting Redis (Garnet) on port $redis_port (log: logs/Garnet.log)"
-    dotnet "$garnet_dll" --port "$redis_port" --bind 127.0.0.1 --memory 256m --index 16m > logs/Garnet.log 2>&1 &
-    pids+=($!)
-    sleep 3
+  if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+    echo "Starting Redis in Docker on port $redis_port (container cfs-redis)"
+    REDIS_PORT="$redis_port" docker compose up -d redis && started_redis=1
+    sleep 2
   else
-    echo "Garnet is not installed - the services use their in-memory cache."
+    echo "Docker is not running - the services use their in-memory cache."
   fi
 fi
 

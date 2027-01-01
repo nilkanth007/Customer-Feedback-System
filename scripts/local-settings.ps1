@@ -2,7 +2,7 @@
 #   service ports      - src/Services/<Service>/<Service>.Api/Properties/launchSettings.json   (applicationUrl)
 #   connection strings - src/Services/<Service>/<Service>.Api/appsettings.Development.json     (ConnectionStrings, Messaging)
 #   website port       - client/feedback-ui/angular.json                                       (serve > options > port)
-#   Redis (Garnet)     - each service's appsettings.Development.json                           (Redis: Enabled, ConnectionString)
+#   Redis              - each service's appsettings.Development.json                           (Redis: Enabled, ConnectionString)
 #   gateway routes     - src/Gateway/ApiGateway/appsettings.Development.json                   (ReverseProxy: Clusters)
 # Dot-source it from the project folder:  . (Join-Path $PSScriptRoot 'local-settings.ps1')
 $onWindows = $env:OS -eq 'Windows_NT'
@@ -69,7 +69,7 @@ $webPort = [int](Read-JsonFile 'client/feedback-ui/angular.json').projects.'feed
 
 $gateway = $services | Where-Object { $_.Name -eq 'ApiGateway' }
 
-# Redis servers the services use (normally Garnet on localhost:18379), as host and port.
+# Redis servers the services use (normally Redis in Docker on localhost:18379), as host and port.
 $redisEndpoints = @($services | Where-Object { $_.Settings.Redis -and $_.Settings.Redis.Enabled } | ForEach-Object {
     $endpoint = "$($_.Settings.Redis.ConnectionString)".Split(',')[0].Trim()
     $hostName, $portText = $endpoint.Split(':', 2)

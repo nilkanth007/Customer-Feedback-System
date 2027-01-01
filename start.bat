@@ -1,9 +1,11 @@
 @echo off
 rem ============================================================================
 rem  Customer Feedback System - start everything on this computer
-rem    Redis (Garnet), 3 microservices (Identity, Feedback, Analytics),
+rem    Redis (in Docker), 3 microservices (Identity, Feedback, Analytics),
 rem    the API gateway and the website
-rem  Needs: .NET 10 SDK, Node.js and SQL Server (run install-tools.bat once).
+rem  Needs: .NET 10 SDK, Node.js, SQL Server and Docker Desktop for Redis
+rem  (run install-tools.bat once). Without Docker it still runs, with an
+rem  in-memory cache instead of Redis.
 rem  Ports and database connections come from each microservice's own config:
 rem    Properties\launchSettings.json and appsettings.Development.json.
 rem  Stop: press Ctrl+C in this window (or run stop.bat).

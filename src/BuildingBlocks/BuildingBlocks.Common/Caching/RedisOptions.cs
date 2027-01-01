@@ -3,8 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace BuildingBlocks.Common.Caching;
 
 /// <summary>
-/// Redis cache settings bound from the <c>Redis</c> configuration section. Locally the Redis server is
-/// Garnet (a Redis-compatible server from Microsoft that start.bat runs); any Redis server works.
+/// Redis cache settings bound from the <c>Redis</c> configuration section. Locally Redis runs in Docker
+/// (docker-compose.yml, started by start.bat); any Redis server works.
 /// </summary>
 public sealed class RedisOptions
 {
